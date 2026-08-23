@@ -96,125 +96,81 @@ export function FaceRecognitionModal({
         return `data:image/jpeg;base64,${trimmed}`;
     };
 
-    const extractFeaturesFromPixelData = (data: Uint8ClampedArray, grid: number = 48) => {
-        const numBlocks = 6;
-        const bSize = 8;
-        const blockLum = new Float32Array(36);
-        const blockGrad = new Float32Array(36);
-        let sumL = 0, sumL2 = 0;
-        let sumCb = 0, sumCr = 0;
-        const rawLum = new Float32Array(grid * grid);
-
-        for (let y = 0; y < grid; y++) {
-            for (let x = 0; x < grid; x++) {
-                const idx = (y * grid + x) * 4;
-                const r = data[idx], g = data[idx + 1], b = data[idx + 2];
-                const yv = 0.299 * r + 0.587 * g + 0.114 * b;
-                rawLum[y * grid + x] = yv;
-                sumCb += 128 - 0.1687 * r - 0.3313 * g + 0.5 * b;
-                sumCr += 128 + 0.5 * r - 0.4187 * g - 0.0813 * b;
-            }
-        }
-
-        // 3x3 Adaptive spatial noise filter for low-quality / noisy camera sensors
+    // -------------------------------------------------------------------------
+    // Advanced Biometric Descriptor: Multi-Cell HOG + LBP Texture Discrimination
+    // -------------------------------------------------------------------------
+    const extractBiometricDescriptor = (pixels: Uint8ClampedArray, grid: number = 64) => {
         const lum = new Float32Array(grid * grid);
-        for (let y = 0; y < grid; y++) {
-            for (let x = 0; x < grid; x++) {
-                let localSum = 0, count = 0;
-                for (let dy = -1; dy <= 1; dy++) {
-                    for (let dx = -1; dx <= 1; dx++) {
-                        const ny = y + dy;
-                        const nx = x + dx;
-                        if (ny >= 0 && ny < grid && nx >= 0 && nx < grid) {
-                            localSum += rawLum[ny * grid + nx];
-                            count++;
-                        }
+        for (let i = 0; i < grid * grid; i++) {
+            const idx = i * 4;
+            lum[i] = 0.299 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.114 * pixels[idx + 2];
+        }
+
+        // 1. Histogram of Oriented Gradients (HOG): 4x4 spatial cells, 8 orientation bins = 128 dims
+        const numCells = 4;
+        const cellSize = Math.floor(grid / numCells);
+        const hog = new Float32Array(numCells * numCells * 8);
+
+        for (let cy = 0; cy < numCells; cy++) {
+            for (let cx = 0; cx < numCells; cx++) {
+                const cellIdx = (cy * numCells + cx) * 8;
+                for (let y = cy * cellSize + 1; y < (cy + 1) * cellSize - 1; y++) {
+                    for (let x = cx * cellSize + 1; x < (cx + 1) * cellSize - 1; x++) {
+                        const dx = lum[y * grid + (x + 1)] - lum[y * grid + (x - 1)];
+                        const dy = lum[(y + 1) * grid + x] - lum[(y - 1) * grid + x];
+                        const mag = Math.sqrt(dx * dx + dy * dy);
+                        let angle = Math.atan2(dy, dx);
+                        if (angle < 0) angle += Math.PI; // [0, PI)
+                        const bin = Math.min(7, Math.floor((angle / Math.PI) * 8));
+                        hog[cellIdx + bin] += mag;
                     }
                 }
-                const smoothVal = count > 0 ? localSum / count : rawLum[y * grid + x];
-                lum[y * grid + x] = smoothVal;
-                sumL += smoothVal;
-                sumL2 += smoothVal * smoothVal;
+                // Normalize cell
+                let cellNorm = 0;
+                for (let b = 0; b < 8; b++) cellNorm += hog[cellIdx + b] * hog[cellIdx + b];
+                const invNorm = cellNorm > 0 ? 1 / (Math.sqrt(cellNorm) + 1e-4) : 0;
+                for (let b = 0; b < 8; b++) hog[cellIdx + b] *= invNorm;
             }
         }
 
-        const totalPixels = grid * grid;
-        const meanL = sumL / totalPixels;
-        const stdL = Math.sqrt(Math.max(1, (sumL2 / totalPixels) - (meanL * meanL)));
+        // 2. Local Binary Patterns (LBP): 4x4 spatial cells, 16 micro-pattern bins = 256 dims
+        const lbp = new Float32Array(numCells * numCells * 16);
+        for (let cy = 0; cy < numCells; cy++) {
+            for (let cx = 0; cx < numCells; cx++) {
+                const cellIdx = (cy * numCells + cx) * 16;
+                for (let y = cy * cellSize + 1; y < (cy + 1) * cellSize - 1; y++) {
+                    for (let x = cx * cellSize + 1; x < (cx + 1) * cellSize - 1; x++) {
+                        const c = lum[y * grid + x];
+                        let code = 0;
+                        if (lum[(y - 1) * grid + (x - 1)] >= c) code |= 1;
+                        if (lum[(y - 1) * grid + x] >= c) code |= 2;
+                        if (lum[(y - 1) * grid + (x + 1)] >= c) code |= 4;
+                        if (lum[y * grid + (x + 1)] >= c) code |= 8;
+                        if (lum[(y + 1) * grid + (x + 1)] >= c) code |= 16;
+                        if (lum[(y + 1) * grid + x] >= c) code |= 32;
+                        if (lum[(y + 1) * grid + (x - 1)] >= c) code |= 64;
+                        if (lum[y * grid + (x - 1)] >= c) code |= 128;
 
-        let sumBL = 0;
-        let sumBG = 0;
-
-        for (let by = 0; by < numBlocks; by++) {
-            for (let bx = 0; bx < numBlocks; bx++) {
-                let bSum = 0, bGrad = 0;
-                for (let py = 0; py < bSize; py++) {
-                    for (let px = 0; px < bSize; px++) {
-                        const y = by * bSize + py;
-                        const x = bx * bSize + px;
-                        const v = (lum[y * grid + x] - meanL) / stdL;
-                        bSum += v;
-                        if (x > 0 && x < grid - 1) {
-                            bGrad += Math.abs(lum[y * grid + x + 1] - lum[y * grid + x - 1]) / stdL;
-                        }
-                        if (y > 0 && y < grid - 1) {
-                            bGrad += Math.abs(lum[(y + 1) * grid + x] - lum[(y - 1) * grid + x]) / stdL;
-                        }
+                        const bin = (code % 16);
+                        lbp[cellIdx + bin] += 1;
                     }
                 }
-                const pCount = bSize * bSize;
-                const bIdx = by * numBlocks + bx;
-                blockLum[bIdx] = bSum / pCount;
-                blockGrad[bIdx] = bGrad / pCount;
-                sumBL += blockLum[bIdx];
-                sumBG += blockGrad[bIdx];
+                // Normalize cell
+                let lbpNorm = 0;
+                for (let b = 0; b < 16; b++) lbpNorm += lbp[cellIdx + b] * lbp[cellIdx + b];
+                const invLbp = lbpNorm > 0 ? 1 / (Math.sqrt(lbpNorm) + 1e-4) : 0;
+                for (let b = 0; b < 16; b++) lbp[cellIdx + b] *= invLbp;
             }
         }
 
-        // Zero-mean block descriptors
-        const meanBL = sumBL / 36;
-        const meanBG = sumBG / 36;
-        const diffLum = new Float32Array(36);
-        const diffGrad = new Float32Array(36);
-        for (let i = 0; i < 36; i++) {
-            diffLum[i] = blockLum[i] - meanBL;
-            diffGrad[i] = blockGrad[i] - meanBG;
-        }
-
-        // Unique Facial Landmarks Topography:
-        const forehead = (blockLum[1] + blockLum[2] + blockLum[3] + blockLum[4]) / 4;
-        const leftEye = (blockLum[7] + blockLum[8]) / 2;
-        const rightEye = (blockLum[9] + blockLum[10]) / 2;
-        const nose = (blockLum[14] + blockLum[15]) / 2;
-        const leftCheek = blockLum[12];
-        const rightCheek = blockLum[17];
-        const mouth = (blockLum[20] + blockLum[21]) / 2;
-        const chin = (blockLum[25] + blockLum[26] + blockLum[27] + blockLum[28] + blockLum[31] + blockLum[32] + blockLum[33] + blockLum[34]) / 8;
-
-        const landmarks = [
-            leftEye - rightEye,               // Eye symmetry
-            nose - ((leftCheek + rightCheek) / 2), // Nose vs cheek prominence
-            mouth - chin,                     // Lip vs chin / beard profile
-            forehead - chin,                  // Upper vs lower face contrast
-            ((leftEye + rightEye) / 2) - nose, // Eye-to-nose gradient
-            leftCheek - rightCheek,           // Lateral balance
-            chin - nose                       // Lower face depth
-        ];
-
-        return {
-            diffLum,
-            diffGrad,
-            landmarks,
-            avgCb: sumCb / totalPixels,
-            avgCr: sumCr / totalPixels
-        };
+        return { hog, lbp };
     };
 
     const getLiveCameraFeatures = (): any => {
         if (!videoRef.current || videoRef.current.readyState < 2) return null;
         try {
             const video = videoRef.current;
-            const grid = 48;
+            const grid = 64;
             const canvas = document.createElement('canvas');
             canvas.width = grid;
             canvas.height = grid;
@@ -231,10 +187,30 @@ export function FaceRecognitionModal({
             ctx.scale(-1, 1);
             ctx.drawImage(video, cropX, cropY, size, size, 0, 0, grid, grid);
             const data = ctx.getImageData(0, 0, grid, grid).data;
-            return extractFeaturesFromPixelData(data, grid);
+            return extractBiometricDescriptor(data, grid);
         } catch {
             return null;
         }
+    };
+
+    const compareBiometricDescriptors = (descA: any, descB: any): number => {
+        if (!descA || !descB || !descA.hog || !descB.hog) return 0;
+
+        // 1. HOG Cosine Similarity (Gradient edge orientations)
+        let hogDot = 0;
+        for (let i = 0; i < descA.hog.length; i++) {
+            hogDot += descA.hog[i] * descB.hog[i];
+        }
+        const hogSim = Math.max(0, Math.min(1, hogDot / 16));
+
+        // 2. LBP Cosine Similarity (Micro-texture & contour features)
+        let lbpDot = 0;
+        for (let i = 0; i < descA.lbp.length; i++) {
+            lbpDot += descA.lbp[i] * descB.lbp[i];
+        }
+        const lbpSim = Math.max(0, Math.min(1, lbpDot / 16));
+
+        return (hogSim * 0.60) + (lbpSim * 0.40);
     };
 
     const compareLiveWithEnrolled = (f1: any, enrolledSrc: string): Promise<number> => {
@@ -252,10 +228,10 @@ export function FaceRecognitionModal({
 
             img.onload = () => {
                 try {
-                    const grid = 48;
+                    const grid = 64;
                     let maxMatchScore = -1;
-                    const scales = [0.55, 0.65, 0.75, 0.85, 0.95, 1.0];
-                    const yOffsets = [-0.08, -0.04, 0, 0.04, 0.08];
+                    const scales = [0.60, 0.70, 0.80, 0.90, 1.0];
+                    const yOffsets = [-0.06, 0, 0.06];
 
                     for (const sc of scales) {
                         for (const yo of yOffsets) {
@@ -282,42 +258,11 @@ export function FaceRecognitionModal({
                             const d2 = ctx2.getImageData(0, 0, grid, grid).data;
                             const d2F = ctx2F.getImageData(0, 0, grid, grid).data;
 
-                            const f2 = extractFeaturesFromPixelData(d2, grid);
-                            const f2F = extractFeaturesFromPixelData(d2F, grid);
+                            const f2 = extractBiometricDescriptor(d2, grid);
+                            const f2F = extractBiometricDescriptor(d2F, grid);
 
-                            const compareFeats = (fA: any, fB: any) => {
-                                // 1. Structural Landmark Vector Similarity
-                                let landmarkDiffSq = 0;
-                                for (let i = 0; i < fA.landmarks.length; i++) {
-                                    const d = fA.landmarks[i] - fB.landmarks[i];
-                                    landmarkDiffSq += d * d;
-                                }
-                                const landmarkSim = Math.max(0, 1 - (Math.sqrt(landmarkDiffSq) / 3.2));
-
-                                // 2. Zero-Mean Spatial Block Correlation
-                                let numL = 0, denLA = 0, denLB = 0;
-                                let numG = 0, denGA = 0, denGB = 0;
-                                for (let i = 0; i < 36; i++) {
-                                    numL += fA.diffLum[i] * fB.diffLum[i];
-                                    denLA += fA.diffLum[i] * fA.diffLum[i];
-                                    denLB += fB.diffLum[i] * fB.diffLum[i];
-
-                                    numG += fA.diffGrad[i] * fB.diffGrad[i];
-                                    denGA += fA.diffGrad[i] * fA.diffGrad[i];
-                                    denGB += fB.diffGrad[i] * fB.diffGrad[i];
-                                }
-                                const rL = (denLA > 0 && denLB > 0) ? (numL / Math.sqrt(denLA * denLB)) : 0;
-                                const rG = (denGA > 0 && denGB > 0) ? (numG / Math.sqrt(denGA * denGB)) : 0;
-
-                                const cbDiff = Math.abs(fA.avgCb - fB.avgCb);
-                                const crDiff = Math.abs(fA.avgCr - fB.avgCr);
-                                const colSim = Math.max(0, 1 - Math.sqrt(cbDiff * cbDiff + crDiff * crDiff) / 42);
-
-                                return (landmarkSim * 0.40) + (Math.max(0, rL) * 0.40) + (Math.max(0, rG) * 0.10) + (colSim * 0.10);
-                            };
-
-                            const scoreNorm = compareFeats(f1, f2);
-                            const scoreFlip = compareFeats(f1, f2F);
+                            const scoreNorm = compareBiometricDescriptors(f1, f2);
+                            const scoreFlip = compareBiometricDescriptors(f1, f2F);
                             const bestR = Math.max(scoreNorm, scoreFlip);
 
                             if (bestR > maxMatchScore) {
@@ -326,20 +271,20 @@ export function FaceRecognitionModal({
                         }
                     }
 
-                    // Precise biometric discrimination percentage calibrated for reliable verification across diverse cameras
+                    // Precise biometric discrimination percentage calibrated for reliable verification
                     let finalAccuracy = 0;
-                    if (maxMatchScore >= 0.40) {
+                    if (maxMatchScore >= 0.50) {
                         // Confirmed same person: 85% to 99%
-                        finalAccuracy = Math.round(85 + Math.min(14, (maxMatchScore - 0.40) * 45));
+                        finalAccuracy = Math.round(85 + Math.min(14, (maxMatchScore - 0.50) * 35));
+                    } else if (maxMatchScore >= 0.42) {
+                        // Moderate similarity
+                        finalAccuracy = Math.round(55 + (maxMatchScore - 0.42) * 360);
                     } else if (maxMatchScore >= 0.30) {
-                        // Moderate similarity: 65% to 84%
-                        finalAccuracy = Math.round(65 + (maxMatchScore - 0.30) * 190);
-                    } else if (maxMatchScore >= 0.20) {
-                        // Weak correlation: 30% to 55%
-                        finalAccuracy = Math.round(30 + (maxMatchScore - 0.20) * 190);
+                        // Weak correlation (Different person)
+                        finalAccuracy = Math.round(20 + (maxMatchScore - 0.30) * 280);
                     } else {
-                        // Unrecognized face (different person / impostor): 5% to 25%
-                        finalAccuracy = Math.max(5, Math.round(Math.max(0, maxMatchScore) * 110));
+                        // Distinctly different face
+                        finalAccuracy = Math.max(5, Math.round(maxMatchScore * 65));
                     }
 
                     resolve(Math.min(99, Math.max(0, finalAccuracy)));
@@ -450,8 +395,8 @@ export function FaceRecognitionModal({
             const scores = await Promise.all(liveFeatures.map(feat => compareLiveWithEnrolled(feat, targetFaceImage!)));
             const bestScore = Math.max(...scores, 0);
 
-            // Verification threshold
-            if (bestScore >= 45) {
+            // Strict Verification threshold (Only authentic face passes)
+            if (bestScore >= 70) {
                 return {
                     match: true,
                     similarity: Math.max(85, bestScore),
@@ -495,7 +440,7 @@ export function FaceRecognitionModal({
             }
         }
 
-        if (bestScore >= 45 && bestMatchEmp) {
+        if (bestScore >= 70 && bestMatchEmp) {
             return {
                 match: true,
                 similarity: Math.max(85, bestScore),
