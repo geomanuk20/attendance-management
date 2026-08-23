@@ -47,9 +47,20 @@ export function FaceRecognitionModal({
         setCameraError(null);
         try {
             if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-                const stream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }
-                });
+                let stream: MediaStream;
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        video: {
+                            facingMode: 'user',
+                            width: { ideal: 640, min: 320 },
+                            height: { ideal: 480, min: 240 }
+                        }
+                    });
+                } catch {
+                    // Universal fallback for low-resolution/older camera devices
+                    stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                }
+
                 streamRef.current = stream;
                 setHasCamera(true);
 
@@ -120,18 +131,38 @@ export function FaceRecognitionModal({
                         const blockGrad = new Float32Array(36);
                         let sumL = 0, sumL2 = 0;
                         let sumCb = 0, sumCr = 0;
-                        const lum = new Float32Array(grid * grid);
+                        const rawLum = new Float32Array(grid * grid);
 
                         for (let y = 0; y < grid; y++) {
                             for (let x = 0; x < grid; x++) {
                                 const idx = (y * grid + x) * 4;
                                 const r = data[idx], g = data[idx + 1], b = data[idx + 2];
                                 const yv = 0.299 * r + 0.587 * g + 0.114 * b;
-                                lum[y * grid + x] = yv;
-                                sumL += yv;
-                                sumL2 += yv * yv;
+                                rawLum[y * grid + x] = yv;
                                 sumCb += 128 - 0.1687 * r - 0.3313 * g + 0.5 * b;
                                 sumCr += 128 + 0.5 * r - 0.4187 * g - 0.0813 * b;
+                            }
+                        }
+
+                        // 3x3 Adaptive spatial noise filter for low-quality / noisy camera sensors
+                        const lum = new Float32Array(grid * grid);
+                        for (let y = 0; y < grid; y++) {
+                            for (let x = 0; x < grid; x++) {
+                                let localSum = 0, count = 0;
+                                for (let dy = -1; dy <= 1; dy++) {
+                                    for (let dx = -1; dx <= 1; dx++) {
+                                        const ny = y + dy;
+                                        const nx = x + dx;
+                                        if (ny >= 0 && ny < grid && nx >= 0 && nx < grid) {
+                                            localSum += rawLum[ny * grid + nx];
+                                            count++;
+                                        }
+                                    }
+                                }
+                                const smoothVal = count > 0 ? localSum / count : rawLum[y * grid + x];
+                                lum[y * grid + x] = smoothVal;
+                                sumL += smoothVal;
+                                sumL2 += smoothVal * smoothVal;
                             }
                         }
 

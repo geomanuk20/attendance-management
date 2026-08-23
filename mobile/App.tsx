@@ -1479,8 +1479,8 @@ function AppContent() {
       }
       const charStdDev = count > 0 ? Math.sqrt(sqDiffSum / count) : 0;
 
-      // Reject pitch black or covered or featureless solid color captures (std dev < 3.5)
-      if (charStdDev < 3.5) {
+      // Reject pitch black or covered camera captures (std dev < 1.0) while supporting low-quality / low-light cameras
+      if (charStdDev < 1.0) {
         setCapturedFaceUri(null);
         setFaceScanState('failed');
         setFaceStatusMessage('❌ No face detected in camera view. Position face in front of camera.');
