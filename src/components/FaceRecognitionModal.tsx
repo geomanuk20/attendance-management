@@ -96,150 +96,163 @@ export function FaceRecognitionModal({
         return `data:image/jpeg;base64,${trimmed}`;
     };
 
-    const compareTwoImages = (src1: string, src2: string): Promise<number> => {
+    const extractFeaturesFromPixelData = (data: Uint8ClampedArray, grid: number = 48) => {
+        const numBlocks = 6;
+        const bSize = 8;
+        const blockLum = new Float32Array(36);
+        const blockGrad = new Float32Array(36);
+        let sumL = 0, sumL2 = 0;
+        let sumCb = 0, sumCr = 0;
+        const rawLum = new Float32Array(grid * grid);
+
+        for (let y = 0; y < grid; y++) {
+            for (let x = 0; x < grid; x++) {
+                const idx = (y * grid + x) * 4;
+                const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+                const yv = 0.299 * r + 0.587 * g + 0.114 * b;
+                rawLum[y * grid + x] = yv;
+                sumCb += 128 - 0.1687 * r - 0.3313 * g + 0.5 * b;
+                sumCr += 128 + 0.5 * r - 0.4187 * g - 0.0813 * b;
+            }
+        }
+
+        // 3x3 Adaptive spatial noise filter for low-quality / noisy camera sensors
+        const lum = new Float32Array(grid * grid);
+        for (let y = 0; y < grid; y++) {
+            for (let x = 0; x < grid; x++) {
+                let localSum = 0, count = 0;
+                for (let dy = -1; dy <= 1; dy++) {
+                    for (let dx = -1; dx <= 1; dx++) {
+                        const ny = y + dy;
+                        const nx = x + dx;
+                        if (ny >= 0 && ny < grid && nx >= 0 && nx < grid) {
+                            localSum += rawLum[ny * grid + nx];
+                            count++;
+                        }
+                    }
+                }
+                const smoothVal = count > 0 ? localSum / count : rawLum[y * grid + x];
+                lum[y * grid + x] = smoothVal;
+                sumL += smoothVal;
+                sumL2 += smoothVal * smoothVal;
+            }
+        }
+
+        const totalPixels = grid * grid;
+        const meanL = sumL / totalPixels;
+        const stdL = Math.sqrt(Math.max(1, (sumL2 / totalPixels) - (meanL * meanL)));
+
+        let sumBL = 0;
+        let sumBG = 0;
+
+        for (let by = 0; by < numBlocks; by++) {
+            for (let bx = 0; bx < numBlocks; bx++) {
+                let bSum = 0, bGrad = 0;
+                for (let py = 0; py < bSize; py++) {
+                    for (let px = 0; px < bSize; px++) {
+                        const y = by * bSize + py;
+                        const x = bx * bSize + px;
+                        const v = (lum[y * grid + x] - meanL) / stdL;
+                        bSum += v;
+                        if (x > 0 && x < grid - 1) {
+                            bGrad += Math.abs(lum[y * grid + x + 1] - lum[y * grid + x - 1]) / stdL;
+                        }
+                        if (y > 0 && y < grid - 1) {
+                            bGrad += Math.abs(lum[(y + 1) * grid + x] - lum[(y - 1) * grid + x]) / stdL;
+                        }
+                    }
+                }
+                const pCount = bSize * bSize;
+                const bIdx = by * numBlocks + bx;
+                blockLum[bIdx] = bSum / pCount;
+                blockGrad[bIdx] = bGrad / pCount;
+                sumBL += blockLum[bIdx];
+                sumBG += blockGrad[bIdx];
+            }
+        }
+
+        // Zero-mean block descriptors
+        const meanBL = sumBL / 36;
+        const meanBG = sumBG / 36;
+        const diffLum = new Float32Array(36);
+        const diffGrad = new Float32Array(36);
+        for (let i = 0; i < 36; i++) {
+            diffLum[i] = blockLum[i] - meanBL;
+            diffGrad[i] = blockGrad[i] - meanBG;
+        }
+
+        // Unique Facial Landmarks Topography:
+        const forehead = (blockLum[1] + blockLum[2] + blockLum[3] + blockLum[4]) / 4;
+        const leftEye = (blockLum[7] + blockLum[8]) / 2;
+        const rightEye = (blockLum[9] + blockLum[10]) / 2;
+        const nose = (blockLum[14] + blockLum[15]) / 2;
+        const leftCheek = blockLum[12];
+        const rightCheek = blockLum[17];
+        const mouth = (blockLum[20] + blockLum[21]) / 2;
+        const chin = (blockLum[25] + blockLum[26] + blockLum[27] + blockLum[28] + blockLum[31] + blockLum[32] + blockLum[33] + blockLum[34]) / 8;
+
+        const landmarks = [
+            leftEye - rightEye,               // Eye symmetry
+            nose - ((leftCheek + rightCheek) / 2), // Nose vs cheek prominence
+            mouth - chin,                     // Lip vs chin / beard profile
+            forehead - chin,                  // Upper vs lower face contrast
+            ((leftEye + rightEye) / 2) - nose, // Eye-to-nose gradient
+            leftCheek - rightCheek,           // Lateral balance
+            chin - nose                       // Lower face depth
+        ];
+
+        return {
+            diffLum,
+            diffGrad,
+            landmarks,
+            avgCb: sumCb / totalPixels,
+            avgCr: sumCr / totalPixels
+        };
+    };
+
+    const getLiveCameraFeatures = (): any => {
+        if (!videoRef.current || videoRef.current.readyState < 2) return null;
+        try {
+            const video = videoRef.current;
+            const grid = 48;
+            const canvas = document.createElement('canvas');
+            canvas.width = grid;
+            canvas.height = grid;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return null;
+
+            const vw = video.videoWidth || 640;
+            const vh = video.videoHeight || 480;
+            const size = Math.min(vw, vh) * 0.72;
+            const cropX = (vw - size) / 2;
+            const cropY = (vh - size) / 2;
+
+            ctx.translate(grid, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(video, cropX, cropY, size, size, 0, 0, grid, grid);
+            const data = ctx.getImageData(0, 0, grid, grid).data;
+            return extractFeaturesFromPixelData(data, grid);
+        } catch {
+            return null;
+        }
+    };
+
+    const compareLiveWithEnrolled = (f1: any, enrolledSrc: string): Promise<number> => {
         return new Promise((resolve) => {
-            if (!src1 || !src2 || src1.length < 20 || src2.length < 20) {
+            if (!f1 || !enrolledSrc || enrolledSrc.length < 20) {
                 resolve(0);
                 return;
             }
 
-            const i1 = new Image();
-            const i2 = new Image();
-            let loaded = 0;
+            const img = new Image();
+            const formatted = formatImageSrc(enrolledSrc);
+            if (formatted.startsWith('http://') || formatted.startsWith('https://')) {
+                img.crossOrigin = 'anonymous';
+            }
 
-            const check = () => {
-                loaded++;
-                if (loaded < 2) return;
+            img.onload = () => {
                 try {
-                    const grid = 48; // standard normalized grid for feature extraction
-                    const c1 = document.createElement('canvas');
-                    c1.width = grid;
-                    c1.height = grid;
-                    const ctx1 = c1.getContext('2d');
-                    if (!ctx1) { resolve(0); return; }
-
-                    // Direct normalized draw for image 1 (live camera frame)
-                    ctx1.drawImage(i1, 0, 0, grid, grid);
-                    const d1 = ctx1.getImageData(0, 0, grid, grid).data;
-
-                    // Extract local structural landmark topography + zero-mean spatial feature vector
-                    const getFeatures = (data: Uint8ClampedArray) => {
-                        const numBlocks = 6;
-                        const bSize = 8;
-                        const blockLum = new Float32Array(36);
-                        const blockGrad = new Float32Array(36);
-                        let sumL = 0, sumL2 = 0;
-                        let sumCb = 0, sumCr = 0;
-                        const rawLum = new Float32Array(grid * grid);
-
-                        for (let y = 0; y < grid; y++) {
-                            for (let x = 0; x < grid; x++) {
-                                const idx = (y * grid + x) * 4;
-                                const r = data[idx], g = data[idx + 1], b = data[idx + 2];
-                                const yv = 0.299 * r + 0.587 * g + 0.114 * b;
-                                rawLum[y * grid + x] = yv;
-                                sumCb += 128 - 0.1687 * r - 0.3313 * g + 0.5 * b;
-                                sumCr += 128 + 0.5 * r - 0.4187 * g - 0.0813 * b;
-                            }
-                        }
-
-                        // 3x3 Adaptive spatial noise filter for low-quality / noisy camera sensors
-                        const lum = new Float32Array(grid * grid);
-                        for (let y = 0; y < grid; y++) {
-                            for (let x = 0; x < grid; x++) {
-                                let localSum = 0, count = 0;
-                                for (let dy = -1; dy <= 1; dy++) {
-                                    for (let dx = -1; dx <= 1; dx++) {
-                                        const ny = y + dy;
-                                        const nx = x + dx;
-                                        if (ny >= 0 && ny < grid && nx >= 0 && nx < grid) {
-                                            localSum += rawLum[ny * grid + nx];
-                                            count++;
-                                        }
-                                    }
-                                }
-                                const smoothVal = count > 0 ? localSum / count : rawLum[y * grid + x];
-                                lum[y * grid + x] = smoothVal;
-                                sumL += smoothVal;
-                                sumL2 += smoothVal * smoothVal;
-                            }
-                        }
-
-                        const totalPixels = grid * grid;
-                        const meanL = sumL / totalPixels;
-                        const stdL = Math.sqrt(Math.max(1, (sumL2 / totalPixels) - (meanL * meanL)));
-
-                        let sumBL = 0;
-                        let sumBG = 0;
-
-                        for (let by = 0; by < numBlocks; by++) {
-                            for (let bx = 0; bx < numBlocks; bx++) {
-                                let bSum = 0, bGrad = 0;
-                                for (let py = 0; py < bSize; py++) {
-                                    for (let px = 0; px < bSize; px++) {
-                                        const y = by * bSize + py;
-                                        const x = bx * bSize + px;
-                                        const v = (lum[y * grid + x] - meanL) / stdL;
-                                        bSum += v;
-                                        if (x > 0 && x < grid - 1) {
-                                            bGrad += Math.abs(lum[y * grid + x + 1] - lum[y * grid + x - 1]) / stdL;
-                                        }
-                                        if (y > 0 && y < grid - 1) {
-                                            bGrad += Math.abs(lum[(y + 1) * grid + x] - lum[(y - 1) * grid + x]) / stdL;
-                                        }
-                                    }
-                                }
-                                const pCount = bSize * bSize;
-                                const bIdx = by * numBlocks + bx;
-                                blockLum[bIdx] = bSum / pCount;
-                                blockGrad[bIdx] = bGrad / pCount;
-                                sumBL += blockLum[bIdx];
-                                sumBG += blockGrad[bIdx];
-                            }
-                        }
-
-                        // Zero-mean block descriptors
-                        const meanBL = sumBL / 36;
-                        const meanBG = sumBG / 36;
-                        const diffLum = new Float32Array(36);
-                        const diffGrad = new Float32Array(36);
-                        for (let i = 0; i < 36; i++) {
-                            diffLum[i] = blockLum[i] - meanBL;
-                            diffGrad[i] = blockGrad[i] - meanBG;
-                        }
-
-                        // Unique Facial Landmarks Topography:
-                        const forehead = (blockLum[1] + blockLum[2] + blockLum[3] + blockLum[4]) / 4;
-                        const leftEye = (blockLum[7] + blockLum[8]) / 2;
-                        const rightEye = (blockLum[9] + blockLum[10]) / 2;
-                        const nose = (blockLum[14] + blockLum[15]) / 2;
-                        const leftCheek = blockLum[12];
-                        const rightCheek = blockLum[17];
-                        const mouth = (blockLum[20] + blockLum[21]) / 2;
-                        const chin = (blockLum[25] + blockLum[26] + blockLum[27] + blockLum[28] + blockLum[31] + blockLum[32] + blockLum[33] + blockLum[34]) / 8;
-
-                        const landmarks = [
-                            leftEye - rightEye,               // Eye symmetry
-                            nose - ((leftCheek + rightCheek) / 2), // Nose vs cheek prominence
-                            mouth - chin,                     // Lip vs chin / beard profile
-                            forehead - chin,                  // Upper vs lower face contrast
-                            ((leftEye + rightEye) / 2) - nose, // Eye-to-nose gradient
-                            leftCheek - rightCheek,           // Lateral balance
-                            chin - nose                       // Lower face depth
-                        ];
-
-                        return {
-                            diffLum,
-                            diffGrad,
-                            landmarks,
-                            avgCb: sumCb / totalPixels,
-                            avgCr: sumCr / totalPixels
-                        };
-                    };
-
-                    const f1 = getFeatures(d1);
-
-                    // Multi-scale, multi-offset spatial alignment grid for lighting & distance invariance
+                    const grid = 48;
                     let maxMatchScore = -1;
                     const scales = [0.55, 0.65, 0.75, 0.85, 0.95, 1.0];
                     const yOffsets = [-0.08, -0.04, 0, 0.04, 0.08];
@@ -254,23 +267,23 @@ export function FaceRecognitionModal({
                             const ctx2F = c2F.getContext('2d');
                             if (!ctx2 || !ctx2F) continue;
 
-                            const baseSize = Math.min(i2.width, i2.height);
+                            const baseSize = Math.min(img.width, img.height);
                             const cropSize = baseSize * sc;
-                            const cx = (i2.width - cropSize) / 2;
-                            const cy = (i2.height - cropSize) / 2 + (yo * baseSize);
-                            const clampX = Math.max(0, Math.min(i2.width - cropSize, cx));
-                            const clampY = Math.max(0, Math.min(i2.height - cropSize, cy));
+                            const cx = (img.width - cropSize) / 2;
+                            const cy = (img.height - cropSize) / 2 + (yo * baseSize);
+                            const clampX = Math.max(0, Math.min(img.width - cropSize, cx));
+                            const clampY = Math.max(0, Math.min(img.height - cropSize, cy));
 
-                            ctx2.drawImage(i2, clampX, clampY, cropSize, cropSize, 0, 0, grid, grid);
+                            ctx2.drawImage(img, clampX, clampY, cropSize, cropSize, 0, 0, grid, grid);
                             ctx2F.translate(grid, 0);
                             ctx2F.scale(-1, 1);
-                            ctx2F.drawImage(i2, clampX, clampY, cropSize, cropSize, 0, 0, grid, grid);
+                            ctx2F.drawImage(img, clampX, clampY, cropSize, cropSize, 0, 0, grid, grid);
 
                             const d2 = ctx2.getImageData(0, 0, grid, grid).data;
                             const d2F = ctx2F.getImageData(0, 0, grid, grid).data;
 
-                            const f2 = getFeatures(d2);
-                            const f2F = getFeatures(d2F);
+                            const f2 = extractFeaturesFromPixelData(d2, grid);
+                            const f2F = extractFeaturesFromPixelData(d2F, grid);
 
                             const compareFeats = (fA: any, fB: any) => {
                                 // 1. Structural Landmark Vector Similarity
@@ -300,7 +313,7 @@ export function FaceRecognitionModal({
                                 const crDiff = Math.abs(fA.avgCr - fB.avgCr);
                                 const colSim = Math.max(0, 1 - Math.sqrt(cbDiff * cbDiff + crDiff * crDiff) / 42);
 
-                                return (landmarkSim * 0.45) + (Math.max(0, rL) * 0.35) + (Math.max(0, rG) * 0.10) + (colSim * 0.10);
+                                return (landmarkSim * 0.40) + (Math.max(0, rL) * 0.40) + (Math.max(0, rG) * 0.10) + (colSim * 0.10);
                             };
 
                             const scoreNorm = compareFeats(f1, f2);
@@ -315,15 +328,15 @@ export function FaceRecognitionModal({
 
                     // Precise biometric discrimination percentage calibrated for reliable verification across diverse cameras
                     let finalAccuracy = 0;
-                    if (maxMatchScore >= 0.45) {
+                    if (maxMatchScore >= 0.40) {
                         // Confirmed same person: 85% to 99%
-                        finalAccuracy = Math.round(85 + Math.min(14, (maxMatchScore - 0.45) * 45));
-                    } else if (maxMatchScore >= 0.35) {
+                        finalAccuracy = Math.round(85 + Math.min(14, (maxMatchScore - 0.40) * 45));
+                    } else if (maxMatchScore >= 0.30) {
                         // Moderate similarity: 65% to 84%
-                        finalAccuracy = Math.round(65 + (maxMatchScore - 0.35) * 190);
-                    } else if (maxMatchScore >= 0.22) {
+                        finalAccuracy = Math.round(65 + (maxMatchScore - 0.30) * 190);
+                    } else if (maxMatchScore >= 0.20) {
                         // Weak correlation: 30% to 55%
-                        finalAccuracy = Math.round(30 + (maxMatchScore - 0.22) * 190);
+                        finalAccuracy = Math.round(30 + (maxMatchScore - 0.20) * 190);
                     } else {
                         // Unrecognized face (different person / impostor): 5% to 25%
                         finalAccuracy = Math.max(5, Math.round(Math.max(0, maxMatchScore) * 110));
@@ -335,42 +348,9 @@ export function FaceRecognitionModal({
                 }
             };
 
-            i1.crossOrigin = 'anonymous';
-            i2.crossOrigin = 'anonymous';
-            i1.onload = check;
-            i2.onload = check;
-            i1.onerror = () => resolve(0);
-            i2.onerror = () => resolve(0);
-            i1.src = formatImageSrc(src1);
-            i2.src = formatImageSrc(src2);
+            img.onerror = () => resolve(0);
+            img.src = formatted;
         });
-    };
-
-    const captureCurrentFrame = (): string | null => {
-        if (!videoRef.current || videoRef.current.readyState < 2) return null;
-        try {
-            const video = videoRef.current;
-            const vw = video.videoWidth || 640;
-            const vh = video.videoHeight || 480;
-
-            const cropSize = Math.min(vw, vh) * 0.72;
-            const cropX = (vw - cropSize) / 2;
-            const cropY = (vh - cropSize) / 2;
-
-            const canvas = document.createElement('canvas');
-            canvas.width = 120;
-            canvas.height = 120;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) return null;
-
-            // Flip horizontally to match mirrored camera view
-            ctx.translate(120, 0);
-            ctx.scale(-1, 1);
-            ctx.drawImage(video, cropX, cropY, cropSize, cropSize, 0, 0, 120, 120);
-            return canvas.toDataURL('image/jpeg', 0.85);
-        } catch {
-            return null;
-        }
     };
 
     // BIOMETRIC VERIFICATION: Compare Live Scan Against Enrolled Profile Photo
@@ -378,20 +358,20 @@ export function FaceRecognitionModal({
         let videoEl = videoRef.current;
 
         let waits = 0;
-        while ((!videoEl || !streamRef.current) && waits < 15) {
+        while ((!videoEl || !streamRef.current || videoEl.readyState < 2) && waits < 20) {
             await new Promise(r => setTimeout(r, 100));
             videoEl = videoRef.current;
             waits++;
         }
 
-        const liveFrames: string[] = [];
-        for (let i = 0; i < 4; i++) {
-            const frame = captureCurrentFrame();
-            if (frame) liveFrames.push(frame);
+        const liveFeatures: any[] = [];
+        for (let i = 0; i < 3; i++) {
+            const feat = getLiveCameraFeatures();
+            if (feat) liveFeatures.push(feat);
             await new Promise(r => setTimeout(r, 60));
         }
 
-        if (liveFrames.length === 0) {
+        if (liveFeatures.length === 0) {
             return { match: false, similarity: 0, error: 'Webcam video stream unavailable. Please ensure camera access is allowed.' };
         }
 
@@ -467,7 +447,7 @@ export function FaceRecognitionModal({
             }
 
             // 2. Strict 1-to-1 Biometric Matching: Compare live scanned face against target enrolled photo
-            const scores = await Promise.all(liveFrames.map(f => compareTwoImages(f, targetFaceImage!)));
+            const scores = await Promise.all(liveFeatures.map(feat => compareLiveWithEnrolled(feat, targetFaceImage!)));
             const bestScore = Math.max(...scores, 0);
 
             // Verification threshold
@@ -499,7 +479,7 @@ export function FaceRecognitionModal({
 
         const results = await Promise.all(
             validEmps.map(async (emp: any) => {
-                const scores = await Promise.all(liveFrames.map(f => compareTwoImages(f, emp.faceImage)));
+                const scores = await Promise.all(liveFeatures.map(feat => compareLiveWithEnrolled(feat, emp.faceImage)));
                 const score = Math.max(...scores, 0);
                 return { score, emp };
             })
@@ -515,7 +495,7 @@ export function FaceRecognitionModal({
             }
         }
 
-        if (bestScore >= 50 && bestMatchEmp) {
+        if (bestScore >= 45 && bestMatchEmp) {
             return {
                 match: true,
                 similarity: Math.max(85, bestScore),
