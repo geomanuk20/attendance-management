@@ -402,9 +402,16 @@ export function FaceRecognitionModal({
         } catch {}
 
         // =====================================================================
-        // Candidate profiles pool
+        // Candidate profiles pool (Always load fresh images from MongoDB)
         // =====================================================================
         let candidateProfiles: any[] = [];
+        try {
+            const freshEmps = await getEmployees();
+            if (Array.isArray(freshEmps) && freshEmps.length > 0) {
+                candidateProfiles.push(...freshEmps);
+            }
+        } catch {}
+
         if (enrolledEmployees && enrolledEmployees.length > 0) {
             candidateProfiles.push(...enrolledEmployees);
         }
@@ -418,16 +425,6 @@ export function FaceRecognitionModal({
                 }
             }
         } catch {}
-
-        // Fresh fallback from backend API
-        if (candidateProfiles.length === 0) {
-            try {
-                const freshEmps = await getEmployees();
-                if (freshEmps && freshEmps.length > 0) {
-                    candidateProfiles.push(...freshEmps);
-                }
-            } catch {}
-        }
 
         const validEmps = candidateProfiles.filter((emp: any) => emp && emp.faceImage && typeof emp.faceImage === 'string' && emp.faceImage.length > 20);
 
@@ -443,8 +440,8 @@ export function FaceRecognitionModal({
 
             if (!targetFaceImage && validEmps.length > 0) {
                 const found = validEmps.find((e: any) =>
-                    (currentUser?._id && (e._id === currentUser._id || e.id === currentUser._id)) ||
-                    (currentUser?.id && (e._id === currentUser.id || e.id === currentUser.id)) ||
+                    (currentUser?._id && (String(e._id) === String(currentUser._id) || String(e.id) === String(currentUser._id))) ||
+                    (currentUser?.id && (String(e._id) === String(currentUser.id) || String(e.id) === String(currentUser.id))) ||
                     (currentUser?.email && e.email && e.email.toLowerCase().trim() === currentUser.email.toLowerCase().trim()) ||
                     (userName && e.name && e.name.toLowerCase().trim() === userName.toLowerCase().trim())
                 );
@@ -474,7 +471,7 @@ export function FaceRecognitionModal({
             const bestScore = Math.max(...scores, 0);
 
             // Verification threshold
-            if (bestScore >= 50) {
+            if (bestScore >= 45) {
                 return {
                     match: true,
                     similarity: Math.max(85, bestScore),

@@ -555,7 +555,8 @@ function AppContent() {
   };
 
   const isCurrentFaceEnrolled = () => {
-    return isRealFaceImage(user?.faceImage) || isRealFaceImage(enrolledFaceUser?.faceImage);
+    const face = getEnrolledFaceForCurrentUser();
+    return !!face && isRealFaceImage(face);
   };
 
   const loadAllData = async (userData: any) => {
