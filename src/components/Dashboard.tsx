@@ -404,18 +404,24 @@ export function Dashboard({ currency = 'USD' }: DashboardProps) {
                   key={activity.id}
                   className="flex items-center justify-between p-3 sm:p-3.5 rounded-xl hover:bg-muted/50 transition-all border border-border/20 hover:border-border/60"
                 >
-                  <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="flex items-center min-w-0 flex-1">
                     <div
-                      className="h-10 w-10 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 shadow-xs"
+                      className="h-10 w-10 min-w-10 min-h-10 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 shadow-xs mr-3.5"
                       style={{
                         backgroundColor: activity.type === 'attendance' ? '#0D2B52' : '#F9A825',
+                        width: '40px',
+                        height: '40px',
+                        minWidth: '40px',
+                        minHeight: '40px',
+                        flexShrink: 0,
+                        marginRight: '14px'
                       }}
                     >
                       {activity.user.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)}
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="text-sm font-bold text-foreground truncate">{activity.user}</p>
-                      <p className="text-xs text-muted-foreground truncate">{activity.action}</p>
+                      <p className="text-xs text-muted-foreground truncate mt-0.5">{activity.action}</p>
                     </div>
                   </div>
                   <span className="text-xs font-semibold text-muted-foreground whitespace-nowrap ml-4 shrink-0 bg-muted/60 px-3 py-1.5 rounded-lg border border-border/40">
