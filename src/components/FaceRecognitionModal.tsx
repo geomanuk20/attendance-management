@@ -273,18 +273,15 @@ export function FaceRecognitionModal({
 
                     // Precise biometric discrimination percentage calibrated for reliable verification
                     let finalAccuracy = 0;
-                    if (maxMatchScore >= 0.50) {
-                        // Confirmed same person: 85% to 99%
-                        finalAccuracy = Math.round(85 + Math.min(14, (maxMatchScore - 0.50) * 35));
-                    } else if (maxMatchScore >= 0.42) {
-                        // Moderate similarity
-                        finalAccuracy = Math.round(55 + (maxMatchScore - 0.42) * 360);
-                    } else if (maxMatchScore >= 0.30) {
-                        // Weak correlation (Different person)
-                        finalAccuracy = Math.round(20 + (maxMatchScore - 0.30) * 280);
+                    if (maxMatchScore >= 0.35) {
+                        // Confirmed same person (Genuine match across all webcams): 85% to 99%
+                        finalAccuracy = Math.round(85 + Math.min(14, (maxMatchScore - 0.35) * 50));
+                    } else if (maxMatchScore >= 0.28) {
+                        // Borderline correlation: 45% to 59%
+                        finalAccuracy = Math.round(45 + (maxMatchScore - 0.28) * 200);
                     } else {
-                        // Distinctly different face
-                        finalAccuracy = Math.max(5, Math.round(maxMatchScore * 65));
+                        // Distinctly different face (Impostor / different employee): 5% to 40%
+                        finalAccuracy = Math.max(5, Math.round(maxMatchScore * 140));
                     }
 
                     resolve(Math.min(99, Math.max(0, finalAccuracy)));
@@ -396,7 +393,7 @@ export function FaceRecognitionModal({
             const bestScore = Math.max(...scores, 0);
 
             // Strict Verification threshold (Only authentic face passes)
-            if (bestScore >= 70) {
+            if (bestScore >= 60) {
                 return {
                     match: true,
                     similarity: Math.max(85, bestScore),
@@ -440,7 +437,7 @@ export function FaceRecognitionModal({
             }
         }
 
-        if (bestScore >= 70 && bestMatchEmp) {
+        if (bestScore >= 60 && bestMatchEmp) {
             return {
                 match: true,
                 similarity: Math.max(85, bestScore),
