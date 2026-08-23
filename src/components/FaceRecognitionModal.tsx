@@ -118,9 +118,8 @@ export function FaceRecognitionModal({
                     const ctx1 = c1.getContext('2d');
                     if (!ctx1) { resolve(0); return; }
 
-                    // Center crop for image 1 (live camera frame)
-                    const crop1 = Math.min(i1.width, i1.height) * 0.80;
-                    ctx1.drawImage(i1, (i1.width - crop1) / 2, (i1.height - crop1) / 2, crop1, crop1, 0, 0, grid, grid);
+                    // Direct normalized draw for image 1 (live camera frame)
+                    ctx1.drawImage(i1, 0, 0, grid, grid);
                     const d1 = ctx1.getImageData(0, 0, grid, grid).data;
 
                     // Extract local structural landmark topography + zero-mean spatial feature vector
@@ -242,7 +241,7 @@ export function FaceRecognitionModal({
 
                     // Multi-scale, multi-offset spatial alignment grid for lighting & distance invariance
                     let maxMatchScore = -1;
-                    const scales = [0.65, 0.75, 0.85, 0.95];
+                    const scales = [0.55, 0.65, 0.75, 0.85, 0.95, 1.0];
                     const yOffsets = [-0.08, -0.04, 0, 0.04, 0.08];
 
                     for (const sc of scales) {
