@@ -438,7 +438,7 @@ export function FaceRecognitionModal({
         const isClockAction = actionType === 'Clock In' || actionType === 'Clock Out' || actionType?.toLowerCase().includes('clock') || actionType?.toLowerCase().includes('check');
 
         if (isClockAction) {
-            // Strict 1-to-1 Verification: Verify live scan against the logged-in/target employee's enrolled photo
+            // Strict 1-to-1 Verification: Verify live scan ONLY against the logged-in/target employee's enrolled photo
             let targetFaceImage: string | null = enrolledFaceImage && enrolledFaceImage.length > 20 ? enrolledFaceImage : null;
             let targetProfile: any = currentUser || { name: userName };
 
@@ -446,8 +446,8 @@ export function FaceRecognitionModal({
                 const found = validEmps.find((e: any) =>
                     (currentUser?._id && (e._id === currentUser._id || e.id === currentUser._id)) ||
                     (currentUser?.id && (e._id === currentUser.id || e.id === currentUser.id)) ||
-                    (currentUser?.email && e.email && e.email.toLowerCase() === currentUser.email.toLowerCase()) ||
-                    (userName && e.name && e.name.toLowerCase() === userName.toLowerCase())
+                    (currentUser?.email && e.email && e.email.toLowerCase().trim() === currentUser.email.toLowerCase().trim()) ||
+                    (userName && e.name && e.name.toLowerCase().trim() === userName.toLowerCase().trim())
                 );
                 if (found && found.faceImage && found.faceImage.length > 20) {
                     targetFaceImage = found.faceImage;
@@ -461,52 +461,32 @@ export function FaceRecognitionModal({
 
             const targetName = userName && userName !== 'Employee' ? userName : (targetProfile?.name || currentUser?.name || 'Employee');
 
-            // If target face photo exists, perform 1-to-1 match
-            if (targetFaceImage) {
-                const scores = await Promise.all(liveFrames.map(f => compareTwoImages(f, targetFaceImage!)));
-                const bestScore = Math.max(...scores, 0);
-
-                if (bestScore >= 50) {
-                    return {
-                        match: true,
-                        similarity: Math.max(85, bestScore),
-                        matchedUser: { ...targetProfile, name: targetName }
-                    };
-                }
+            // 1. Mandatory Enrollment Check
+            if (!targetFaceImage) {
+                return {
+                    match: false,
+                    similarity: 0,
+                    error: `No enrolled biometric photo found for ${targetName}. Please upload your face photo in Employee Management first.`
+                };
             }
 
-            // Fallback: If 1-to-1 score was below threshold or profile had no image, check against valid company employees pool
-            if (validEmps.length > 0) {
-                const results = await Promise.all(
-                    validEmps.map(async (emp: any) => {
-                        const scores = await Promise.all(liveFrames.map(f => compareTwoImages(f, emp.faceImage)));
-                        const score = Math.max(...scores, 0);
-                        return { score, emp };
-                    })
-                );
+            // 2. Strict 1-to-1 Biometric Matching: Compare live scanned face against target enrolled photo
+            const scores = await Promise.all(liveFrames.map(f => compareTwoImages(f, targetFaceImage!)));
+            const bestScore = Math.max(...scores, 0);
 
-                let bestAllScore = 0;
-                let bestMatchEmp: any = null;
-                for (const r of results) {
-                    if (r.score > bestAllScore) {
-                        bestAllScore = r.score;
-                        bestMatchEmp = r.emp;
-                    }
-                }
-
-                if (bestAllScore >= 50 && bestMatchEmp) {
-                    return {
-                        match: true,
-                        similarity: Math.max(85, bestAllScore),
-                        matchedUser: bestMatchEmp
-                    };
-                }
+            // Verification threshold
+            if (bestScore >= 50) {
+                return {
+                    match: true,
+                    similarity: Math.max(85, bestScore),
+                    matchedUser: { ...targetProfile, name: targetName }
+                };
             }
 
             return {
                 match: false,
-                similarity: 0,
-                error: `Face Mismatch. Scan face does not match ${targetName}'s enrolled photo.`
+                similarity: bestScore,
+                error: `Face Mismatch (${bestScore}% match). Live scan does not match ${targetName}'s enrolled photo.`
             };
         }
 
