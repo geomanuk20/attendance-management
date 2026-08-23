@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Button } from './ui/button';
 import { Camera, CheckCircle2, Scan, ShieldCheck, RefreshCw, AlertCircle, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import { getEmployees } from '../services/api';
 
 interface FaceRecognitionModalProps {
     isOpen: boolean;
@@ -208,10 +209,10 @@ export function FaceRecognitionModal({
 
                     const f1 = getFeatures(d1);
 
-                    // Test alignment on image 2 (enrolled photo)
+                    // Multi-scale, multi-offset spatial alignment grid for lighting & distance invariance
                     let maxMatchScore = -1;
-                    const scales = [0.72, 0.85];
-                    const yOffsets = [-0.05, 0, 0.05];
+                    const scales = [0.65, 0.75, 0.85, 0.95];
+                    const yOffsets = [-0.08, -0.04, 0, 0.04, 0.08];
 
                     for (const sc of scales) {
                         for (const yo of yOffsets) {
@@ -242,13 +243,13 @@ export function FaceRecognitionModal({
                             const f2F = getFeatures(d2F);
 
                             const compareFeats = (fA: any, fB: any) => {
-                                // 1. Structural Landmark Vector Similarity (Euclidean distance)
+                                // 1. Structural Landmark Vector Similarity
                                 let landmarkDiffSq = 0;
                                 for (let i = 0; i < fA.landmarks.length; i++) {
                                     const d = fA.landmarks[i] - fB.landmarks[i];
                                     landmarkDiffSq += d * d;
                                 }
-                                const landmarkSim = Math.max(0, 1 - (Math.sqrt(landmarkDiffSq) / 2.0));
+                                const landmarkSim = Math.max(0, 1 - (Math.sqrt(landmarkDiffSq) / 2.75));
 
                                 // 2. Zero-Mean Spatial Block Correlation
                                 let numL = 0, denLA = 0, denLB = 0;
@@ -267,7 +268,7 @@ export function FaceRecognitionModal({
 
                                 const cbDiff = Math.abs(fA.avgCb - fB.avgCb);
                                 const crDiff = Math.abs(fA.avgCr - fB.avgCr);
-                                const colSim = Math.max(0, 1 - Math.sqrt(cbDiff * cbDiff + crDiff * crDiff) / 35);
+                                const colSim = Math.max(0, 1 - Math.sqrt(cbDiff * cbDiff + crDiff * crDiff) / 38);
 
                                 return (landmarkSim * 0.45) + (Math.max(0, rL) * 0.35) + (Math.max(0, rG) * 0.10) + (colSim * 0.10);
                             };
@@ -282,14 +283,14 @@ export function FaceRecognitionModal({
                         }
                     }
 
-                    // Precise biometric discrimination percentage
+                    // Precise biometric discrimination percentage calibrated for reliable verification
                     let finalAccuracy = 0;
-                    if (maxMatchScore >= 0.65) {
-                        // Confirmed same person: 82% to 98%
-                        finalAccuracy = Math.round(82 + Math.min(16, (maxMatchScore - 0.65) * 55));
-                    } else if (maxMatchScore >= 0.52) {
-                        // Moderate similarity: 65% to 79%
-                        finalAccuracy = Math.round(65 + (maxMatchScore - 0.52) * 105);
+                    if (maxMatchScore >= 0.58) {
+                        // Confirmed same person: 85% to 99%
+                        finalAccuracy = Math.round(85 + Math.min(14, (maxMatchScore - 0.58) * 45));
+                    } else if (maxMatchScore >= 0.48) {
+                        // Moderate similarity: 65% to 84%
+                        finalAccuracy = Math.round(65 + (maxMatchScore - 0.48) * 190);
                     } else if (maxMatchScore >= 0.30) {
                         // Weak correlation (different person): 25% to 50%
                         finalAccuracy = Math.round(25 + (maxMatchScore - 0.30) * 115);
@@ -354,10 +355,10 @@ export function FaceRecognitionModal({
         }
 
         const liveFrames: string[] = [];
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < 4; i++) {
             const frame = captureCurrentFrame();
             if (frame) liveFrames.push(frame);
-            await new Promise(r => setTimeout(r, 80));
+            await new Promise(r => setTimeout(r, 60));
         }
 
         if (liveFrames.length === 0) {
@@ -391,6 +392,25 @@ export function FaceRecognitionModal({
                     targetFaceImage = found.faceImage;
                     targetProfile = found;
                 }
+            }
+
+            // Fresh fallback: fetch employees dynamically if face photo not in memory
+            if (!targetFaceImage) {
+                try {
+                    const freshEmps = await getEmployees();
+                    if (freshEmps && freshEmps.length > 0) {
+                        const found = freshEmps.find((e: any) =>
+                            (currentUser?._id && (e._id === currentUser._id || e.id === currentUser._id)) ||
+                            (currentUser?.id && (e._id === currentUser.id || e.id === currentUser.id)) ||
+                            (currentUser?.email && e.email && e.email.toLowerCase() === currentUser.email.toLowerCase()) ||
+                            (userName && e.name && e.name.toLowerCase() === userName.toLowerCase())
+                        );
+                        if (found && found.faceImage && found.faceImage.length > 20) {
+                            targetFaceImage = found.faceImage;
+                            targetProfile = found;
+                        }
+                    }
+                } catch {}
             }
 
             if (!targetFaceImage && currentUser?.faceImage && currentUser.faceImage.length > 20) {

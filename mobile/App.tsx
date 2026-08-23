@@ -1220,7 +1220,11 @@ function AppContent() {
   };
 
   const handleClockToggle = async () => {
-    if (!user?._id) return;
+    const empId = user?._id || user?.id;
+    if (!empId) {
+      Alert.alert('Session Error', 'Please log in again to continue.');
+      return;
+    }
     setLoading(true);
 
     const isAtOffice = await checkGeofenceLocation();
