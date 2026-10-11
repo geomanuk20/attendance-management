@@ -73,6 +73,7 @@
       "scripts": {
             "start": "node server/index.js",
             "dev": "concurrently \"vite\" \"nodemon server/index.js\" \"cd mobile && npx expo start\"",
+            "dev:web": "concurrently \"vite\" \"nodemon server/index.js\"",
             "mobile:dev": "concurrently \"nodemon server/index.js\" \"cd mobile && npx expo start\"",
             "build": "vite build",
             "server": "nodemon server/index.js",

@@ -2663,6 +2663,13 @@ html {
 .-translate-y-1\/2 {
   transform: translateY(-50%) !important;
 }
+.-translate-x-1\/2 {
+  transform: translateX(-50%) !important;
+}
+.-translate-x-1\/2.-translate-y-1\/2,
+.-translate-y-1\/2.-translate-x-1\/2 {
+  transform: translate(-50%, -50%) !important;
+}
 .pl-9 {
   padding-left: 2.25rem !important;
 }
@@ -2678,6 +2685,15 @@ html {
 }
 .max-w-md {
   max-width: 28rem !important;
+}
+.max-w-\[420px\] {
+  max-width: 420px !important;
+}
+.max-w-lg {
+  max-width: 32rem !important;
+}
+.max-w-xl {
+  max-width: 36rem !important;
 }
 
 .bg-slate-900 {
