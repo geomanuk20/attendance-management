@@ -9,7 +9,7 @@ import {
 } from 'recharts';
 import {
   CalendarIcon, Download, TrendingUp, Users, Clock, DollarSign,
-  FileText, Filter, Sparkles, Building2, CheckCircle2, AlertTriangle, ArrowUpRight
+  FileText, Filter, Building2, CheckCircle2, AlertTriangle, ArrowUpRight
 } from 'lucide-react';
 import { getEmployees, getAttendance, getLeaveRequests } from '../services/api';
 import { ModernSpinner } from './ui/ModernSpinner';
@@ -301,8 +301,7 @@ export function Reports({ currency = 'USD' }: ReportsProps) {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-border/60">
         <div>
           <div className="flex items-center gap-2 mb-1.5">
-            <Badge variant="outline" className="bg-primary/5 text-primary border-primary/20 text-xs font-semibold px-2.5 py-0.5 rounded-full flex items-center gap-1.5">
-              <Sparkles className="h-3 w-3" />
+            <Badge variant="outline" className="bg-primary/5 text-primary border-primary/20 text-xs font-semibold px-2.5 py-0.5 rounded-full flex items-center">
               <span>Enterprise Intelligence</span>
             </Badge>
             <span className="text-xs text-muted-foreground">• Live Telemetry</span>

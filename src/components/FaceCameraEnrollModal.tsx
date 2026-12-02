@@ -1,13 +1,21 @@
 import { useState, useEffect, useRef } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
 import { Button } from './ui/button';
-import { Camera, CheckCircle2, ShieldCheck, RefreshCw, AlertCircle, Scan, Sparkles } from 'lucide-react';
+import { Camera, CheckCircle2, ShieldCheck, RefreshCw, AlertCircle, Scan } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+  createInitialChecks,
+  evaluateFaceIdResult,
+  extractEmbeddingFromImageSrc,
+  getHuman,
+  type BlinkTracker,
+  type FaceIdChecks,
+} from '../services/humanFaceService';
 
 interface FaceCameraEnrollModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onCapture: (capturedImageDataUrl: string) => Promise<void> | void;
+  onCapture: (capturedImageDataUrl: string, faceEmbedding?: number[] | null) => Promise<void> | void;
   userName?: string;
 }
 
@@ -21,12 +29,15 @@ export function FaceCameraEnrollModal({
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [isCapturing, setIsCapturing] = useState<boolean>(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [capturedEmbedding, setCapturedEmbedding] = useState<number[] | null>(null);
 
   const [enrollProgress, setEnrollProgress] = useState<number>(0);
   const [enrollStage, setEnrollStage] = useState<'idle' | 'eyes' | 'left' | 'right' | 'up' | 'down' | 'complete'>('idle');
   const [enrollStatus, setEnrollStatus] = useState<string>('Align face in frame to begin scan...');
+  const [faceChecks, setFaceChecks] = useState<FaceIdChecks>(createInitialChecks());
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
   const stopCamera = () => {
@@ -82,75 +93,10 @@ export function FaceCameraEnrollModal({
     };
   }, [isOpen]);
 
-  const checkFaceInCircle = (video: HTMLVideoElement | null): boolean => {
-    if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return false;
-    try {
-      const canvas = document.createElement('canvas');
-      canvas.width = 120;
-      canvas.height = 120;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return true;
-
-      const cw = video.videoWidth;
-      const ch = video.videoHeight;
-      const size = Math.min(cw, ch) * 0.75;
-      const cropX = (cw - size) / 2;
-      const cropY = (ch - size) / 2;
-
-      ctx.drawImage(video, cropX, cropY, size, size, 0, 0, 120, 120);
-      const imgData = ctx.getImageData(0, 0, 120, 120);
-      const pixels = imgData.data;
-
-      let skinPixels = 0;
-      let totalLum = 0;
-      let sumX = 0;
-      let sumY = 0;
-
-      for (let y = 0; y < 120; y++) {
-        for (let x = 0; x < 120; x++) {
-          const idx = (y * 120 + x) * 4;
-          const r = pixels[idx];
-          const g = pixels[idx + 1];
-          const b = pixels[idx + 2];
-
-          // Standard YCbCr & RGB color boundary check for broad skin tones
-          const yVal = 0.299 * r + 0.587 * g + 0.114 * b;
-          const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
-          const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-
-          const isSkinYCbCr = (cr >= 120 && cr <= 185 && cb >= 70 && cb <= 140);
-          const isSkinRGB = (r > 35 && g > 20 && b > 15) && (Math.max(r, g, b) - Math.min(r, g, b) >= 5);
-
-          if (isSkinYCbCr || isSkinRGB) {
-            skinPixels++;
-            sumX += x;
-            sumY += y;
-          }
-          totalLum += yVal;
-        }
-      }
-
-      const meanLum = totalLum / (120 * 120);
-      const skinRatio = skinPixels / (120 * 120);
-
-      // Check for minimal lighting and human presence in center frame
-      if (meanLum < 12 || skinRatio < 0.05) return false;
-
-      if (skinPixels > 0) {
-        const cx = sumX / skinPixels;
-        const cy = sumY / skinPixels;
-        if (cx < 15 || cx > 105 || cy < 15 || cy > 105) return false;
-      }
-
-      return true;
-    } catch {
-      return true;
-    }
-  };
-
   const isEnrollRunningRef = useRef<boolean>(false);
+  const latestEmbeddingRef = useRef<number[] | null>(null);
 
-  // Guided 4-Stage Multi-Angle Enrollment Scan Sequence
+  // Guided FaceID Enrollment Sequence powered by @vladmandic/human (matching demo/faceid)
   useEffect(() => {
     if (!isOpen || !hasCamera || previewImage) {
       isEnrollRunningRef.current = false;
@@ -163,75 +109,98 @@ export function FaceCameraEnrollModal({
     let isCancelled = false;
 
     const runEnrollSequence = async () => {
-      const ensureFaceInCircle = async (): Promise<boolean> => {
-        let attempts = 0;
-        while (!isCancelled) {
-          const isDetected = checkFaceInCircle(videoRef.current);
-          if (isDetected) return true;
+      setFaceChecks(createInitialChecks());
+      setEnrollStatus('Loading Human AI FaceID models...');
+      let human: Awaited<ReturnType<typeof getHuman>>;
+      try {
+        human = await getHuman();
+      } catch (err) {
+        console.warn('Human AI warmup warning:', err);
+        setEnrollStatus('Failed to load Human AI models.');
+        return;
+      }
+      if (isCancelled) return;
 
-          attempts++;
-          if (attempts > 5) {
-            setEnrollStage('idle');
-            setEnrollProgress(0);
-            setEnrollStatus('Position your face inside the green circle...');
-          }
-          await new Promise(r => setTimeout(r, 200));
+      while (!isCancelled && (!videoRef.current || videoRef.current.readyState < 2)) {
+        await new Promise(r => setTimeout(r, 100));
+      }
+      if (isCancelled || !videoRef.current) return;
+
+      const videoEl = videoRef.current;
+      const blink: BlinkTracker = { start: 0, end: 0, time: 0, detected: false };
+      const startTime = human.now();
+      let loopActive = true;
+
+      const runDetectionLoop = async () => {
+        if (!loopActive || isCancelled || videoEl.paused) return;
+        try {
+          await human.detect(videoEl);
+        } catch {}
+        if (loopActive && !isCancelled) {
+          requestAnimationFrame(runDetectionLoop);
         }
-        return false;
       };
+      requestAnimationFrame(runDetectionLoop);
 
-      await ensureFaceInCircle();
+      while (!isCancelled) {
+        const canvas = canvasRef.current;
+        if (canvas && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+          if (canvas.width !== videoEl.videoWidth || canvas.height !== videoEl.videoHeight) {
+            canvas.width = videoEl.videoWidth;
+            canvas.height = videoEl.videoHeight;
+          }
+          const interpolated = human.next(human.result);
+          human.draw.canvas(videoEl, canvas);
+          await human.draw.all(canvas, interpolated);
+        }
+
+        const evalRes = evaluateFaceIdResult(human, human.result, blink, startTime);
+        setFaceChecks(evalRes.checks);
+        setEnrollStatus(evalRes.statusHint);
+
+        if (evalRes.face?.embedding) {
+          latestEmbeddingRef.current = Array.from(evalRes.face.embedding);
+        }
+
+        const gateKeys = [
+          evalRes.checks.faceCount.status,
+          evalRes.checks.faceConfidence.status,
+          evalRes.checks.facingCenter.status,
+          evalRes.checks.lookingCenter.status,
+          evalRes.checks.blinkDetected.status,
+          evalRes.checks.faceSize.status,
+          evalRes.checks.antispoofCheck.status,
+          evalRes.checks.livenessCheck.status,
+          evalRes.checks.distance.status,
+          evalRes.checks.descriptor.status,
+        ];
+        const passed = gateKeys.filter(Boolean).length;
+        setEnrollProgress(Math.round((passed / gateKeys.length) * 100));
+
+        if (evalRes.allOk) {
+          setEnrollStage('complete');
+          setEnrollProgress(100);
+          setEnrollStatus('✓ All FaceID checks passed! Capturing photo & embedding...');
+          break;
+        }
+
+        if (!evalRes.checks.timeout.status) {
+          setEnrollStatus('Validation timed out — please look at camera, blink naturally, and retry.');
+          break;
+        }
+
+        await new Promise(r => setTimeout(r, 33));
+      }
+
+      loopActive = false;
       if (isCancelled) return;
 
-      // Stage 1: Alignment & Lighting (20%)
-      setEnrollStage('eyes');
-      setEnrollProgress(25);
-      setEnrollStatus('👁️ Stage 1/4: Center your face...');
-      await new Promise(r => setTimeout(r, 400));
-      if (isCancelled) return;
-
-      // Stage 2: Biometric Depth Check (50%)
-      setEnrollStage('left');
-      setEnrollProgress(50);
-      setEnrollStatus('📸 Stage 2/4: Capturing facial contours...');
-      await new Promise(r => setTimeout(r, 400));
-      if (isCancelled) return;
-
-      // Stage 3: Feature Encoding (75%)
-      setEnrollStage('right');
-      setEnrollProgress(60);
-      setEnrollStatus('👉 Stage 3/5: Turn Head Slowly RIGHT...');
-      await new Promise(r => setTimeout(r, 1000));
-      if (isCancelled) return;
-
-      await ensureFaceInCircle();
-      if (isCancelled) return;
-
-      // Stage 4: Tilt Head Up (80%)
-      setEnrollStage('up');
-      setEnrollProgress(80);
-      setEnrollStatus('👆 Stage 4/5: Tilt Head Slightly UP...');
-      await new Promise(r => setTimeout(r, 1000));
-      if (isCancelled) return;
-
-      await ensureFaceInCircle();
-      if (isCancelled) return;
-
-      // Stage 5: Tilt Head Down (95%)
-      setEnrollStage('down');
-      setEnrollProgress(95);
-      setEnrollStatus('👇 Stage 5/5: Tilt Head Slightly DOWN...');
-      await new Promise(r => setTimeout(r, 1000));
-      if (isCancelled) return;
-
-      // Complete & Auto Snap (100%)
-      setEnrollStage('complete');
-      setEnrollProgress(100);
-      setEnrollStatus('✓ 100% All 5 Facial Angles Verified! Capturing photo...');
-      await new Promise(r => setTimeout(r, 600));
-      if (isCancelled) return;
-
-      snapPhoto();
+      if (latestEmbeddingRef.current) {
+        await new Promise(r => setTimeout(r, 300));
+        if (!isCancelled) {
+          await snapPhoto();
+        }
+      }
     };
 
     runEnrollSequence();
@@ -241,7 +210,7 @@ export function FaceCameraEnrollModal({
     };
   }, [isOpen, hasCamera, previewImage]);
 
-  const snapPhoto = () => {
+  const snapPhoto = async () => {
     if (!videoRef.current) return;
     try {
       const video = videoRef.current;
@@ -266,9 +235,16 @@ export function FaceCameraEnrollModal({
 
       const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
       if (dataUrl && dataUrl.length > 500) {
+        let emb = latestEmbeddingRef.current;
+        if (!emb) {
+          try {
+            emb = await extractEmbeddingFromImageSrc(dataUrl);
+          } catch {}
+        }
+        setCapturedEmbedding(emb || null);
         setPreviewImage(dataUrl);
         setEnrollProgress(100);
-        setEnrollStatus('✓ Biometric Face Photo Captured Successfully!');
+        setEnrollStatus('✓ Biometric Face Photo & Embedding Captured!');
       }
     } catch (e) {
       console.error('Snap photo error:', e);
@@ -279,7 +255,7 @@ export function FaceCameraEnrollModal({
     if (!previewImage) return;
     setIsCapturing(true);
     try {
-      await onCapture(previewImage);
+      await onCapture(previewImage, capturedEmbedding);
       stopCamera();
       onClose();
       toast.success('Biometric face photo enrolled successfully!');
@@ -293,6 +269,8 @@ export function FaceCameraEnrollModal({
 
   const handleRetake = () => {
     setPreviewImage(null);
+    setCapturedEmbedding(null);
+    latestEmbeddingRef.current = null;
     setEnrollStage('idle');
     setEnrollProgress(0);
     setEnrollStatus('Position your face inside the green circle to enroll...');
@@ -301,7 +279,17 @@ export function FaceCameraEnrollModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) { stopCamera(); onClose(); } }}>
-      <DialogContent className="max-w-md w-full p-6 rounded-3xl border border-slate-700 bg-slate-900 text-white shadow-2xl flex flex-col items-center justify-center space-y-4">
+      <DialogContent
+        style={{
+          maxWidth: '460px',
+          width: 'min(calc(100vw - 2rem), 460px)',
+          backgroundColor: '#0f172a',
+          color: '#ffffff',
+          borderColor: 'rgba(255,255,255,0.15)',
+          padding: '24px',
+        }}
+        className="max-w-md w-full p-6 rounded-3xl border border-slate-700 bg-slate-900 text-white shadow-2xl flex flex-col items-center justify-center space-y-4"
+      >
         <DialogHeader className="p-0 text-center space-y-1">
           <div className="flex items-center justify-center gap-2">
             <Camera className="h-5 w-5 text-emerald-400" />
@@ -348,6 +336,20 @@ export function FaceCameraEnrollModal({
                 display: previewImage ? 'none' : (hasCamera ? 'block' : 'none'),
               }}
             />
+            <canvas
+              ref={canvasRef}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                borderRadius: '50%',
+                objectFit: 'cover',
+                pointerEvents: 'none',
+                zIndex: 15,
+                display: previewImage ? 'none' : (hasCamera ? 'block' : 'none'),
+              }}
+            />
 
             {previewImage && (
               <img
@@ -379,17 +381,57 @@ export function FaceCameraEnrollModal({
             {/* Clean High-Tech Green Face Bounding Frame Overlay (No Text/Emojis Inside Circle) */}
             {!previewImage && hasCamera && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
-                <div style={{ width: 145, height: 165 }} className="relative rounded-xl border-2 border-emerald-400 bg-emerald-500/10 shadow-[0_0_15px_rgba(52,211,153,0.4)]">
-                  {/* Corner Brackets */}
-                  <div className="absolute -top-1 -left-1 w-3.5 h-3.5 border-t-2 border-l-2 border-emerald-400 rounded-tl-sm" />
-                  <div className="absolute -top-1 -right-1 w-3.5 h-3.5 border-t-2 border-r-2 border-emerald-400 rounded-tr-sm" />
-                  <div className="absolute -bottom-1 -left-1 w-3.5 h-3.5 border-b-2 border-l-2 border-emerald-400 rounded-bl-sm" />
-                  <div className="absolute -bottom-1 -right-1 w-3.5 h-3.5 border-b-2 border-r-2 border-emerald-400 rounded-tr-sm" />
+                <div style={{ width: 145, height: 165 }} className="relative rounded-xl border-2 border-emerald-400/50">
                 </div>
               </div>
             )}
           </div>
         </div>
+
+        {/* Live FaceID Validation Checklist */}
+        {!previewImage && hasCamera && (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '4px',
+              width: '100%',
+              fontSize: '10px',
+            }}
+          >
+            {[
+              faceChecks.faceCount,
+              faceChecks.faceConfidence,
+              faceChecks.facingCenter,
+              faceChecks.lookingCenter,
+              faceChecks.blinkDetected,
+              faceChecks.faceSize,
+              faceChecks.antispoofCheck,
+              faceChecks.livenessCheck,
+            ].map((item) => (
+              <div
+                key={item.label}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '3px 8px',
+                  borderRadius: '5px',
+                  border: item.status
+                    ? '1px solid rgba(16, 185, 129, 0.45)'
+                    : '1px solid rgba(244, 63, 94, 0.35)',
+                  backgroundColor: item.status
+                    ? 'rgba(16, 185, 129, 0.15)'
+                    : 'rgba(244, 63, 94, 0.1)',
+                  color: item.status ? '#6ee7b7' : '#fda4af',
+                }}
+              >
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
+                <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{item.status ? 'ok' : 'wait'}</span>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Progress & Status Message Readout Below Circle */}
         <div className="flex flex-col items-center justify-center text-center space-y-1">

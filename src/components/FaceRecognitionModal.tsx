@@ -3,7 +3,17 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Button } from './ui/button';
 import { Camera, CheckCircle2, Scan, ShieldCheck, RefreshCw, AlertCircle, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { getEmployees } from '../services/api';
+import { getEmployees, verifyFaceBiometric, type FaceLivenessPayload } from '../services/api';
+import {
+    computeEmbeddingSimilarity,
+    createInitialChecks,
+    evaluateFaceIdResult,
+    extractEmbeddingFromImageSrc,
+    FACEID_OPTIONS,
+    getHuman,
+    type BlinkTracker,
+    type FaceIdChecks,
+} from '../services/humanFaceService';
 
 interface FaceRecognitionModalProps {
     isOpen: boolean;
@@ -31,8 +41,10 @@ export function FaceRecognitionModal({
     const [cameraError, setCameraError] = useState<string | null>(null);
     const [matchScore, setMatchScore] = useState<number | null>(null);
     const [matchedUserResult, setMatchedUserResult] = useState<any>(null);
+    const [faceChecks, setFaceChecks] = useState<FaceIdChecks>(createInitialChecks());
 
     const videoRef = useRef<HTMLVideoElement | null>(null);
+    const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const streamRef = useRef<MediaStream | null>(null);
 
     const stopCamera = () => {
@@ -63,6 +75,17 @@ export function FaceRecognitionModal({
 
                 streamRef.current = stream;
                 setHasCamera(true);
+
+                // Enable hardware camera flash / torch if supported by device
+                try {
+                    const track = stream.getVideoTracks()[0];
+                    if (track && (track as any).getCapabilities) {
+                        const caps = (track as any).getCapabilities();
+                        if (caps && caps.torch) {
+                            await (track as any).applyConstraints({ advanced: [{ torch: true }] });
+                        }
+                    }
+                } catch {}
 
                 let attempts = 0;
                 const attachStream = () => {
@@ -270,13 +293,12 @@ export function FaceRecognitionModal({
         const hogSim = Math.max(0, Math.min(1, hogDot / 64));
 
         // 5. Facial Hair / Beard Consistency Penalty
-        // In bearded faces, lowerLuminanceRatio is low (< 0.75) and lowerGradientEnergy is high (> 0.25).
-        // In clean-shaven faces, lowerLuminanceRatio is higher (~0.95 - 1.1) and lowerGradientEnergy is low.
+        // Calibrated to avoid false rejections from standard webcam lighting changes
         const ratioDiff = Math.abs(dA.lowerLuminanceRatio - dB.lowerLuminanceRatio);
         const gradDiff = Math.abs(dA.lowerGradientEnergy - dB.lowerGradientEnergy);
         let beardPenalty = 0;
-        if (ratioDiff > 0.22 || gradDiff > 0.18) {
-            beardPenalty = Math.min(0.35, (ratioDiff * 0.4) + (gradDiff * 0.4));
+        if (ratioDiff > 0.38 || gradDiff > 0.30) {
+            beardPenalty = Math.min(0.12, (ratioDiff * 0.2) + (gradDiff * 0.2));
         }
 
         // Composite Weighted Biometric Correlation
@@ -302,8 +324,12 @@ export function FaceRecognitionModal({
                 try {
                     const grid = 64;
                     let maxCompositeScore = -1;
-                    const scales = [0.72, 0.82, 0.92];
-                    const yOffsets = [-0.04, 0, 0.04];
+
+                    // Adapt scales based on whether enrolled photo is square (already cropped face from enrollment)
+                    // or rectangular (uncropped webcam / camera photo)
+                    const isSquare = Math.abs(img.width - img.height) <= 30;
+                    const scales = isSquare ? [0.88, 0.95, 1.0, 1.05] : [0.66, 0.73, 0.82];
+                    const yOffsets = isSquare ? [-0.03, 0, 0.03] : [-0.05, 0, 0.04];
 
                     for (const sc of scales) {
                         for (const yo of yOffsets) {
@@ -343,20 +369,20 @@ export function FaceRecognitionModal({
                         }
                     }
 
-                    // STRICT Discrimination Calibration:
-                    // Genuine match of the same person: maxCompositeScore >= 0.58 -> 75% to 96%
-                    // Borderline face correlation: 0.44 to 0.58 -> 42% to 64%
-                    // Different person (impostor / male vs female / different facial structure): < 0.44 -> 10% to 40%
+                    // Strict Biometric Discrimination Boundary:
+                    // Genuine match of the same person: maxCompositeScore >= 0.68 -> 75% to 98% (passes verification >= 70%)
+                    // Borderline face correlation: 0.55 to 0.68 -> 45% to 68% (strictly rejected)
+                    // Different person / impostor / unknown face: < 0.55 -> 5% to 40% (strictly rejected)
                     let finalAccuracy = 0;
-                    if (maxCompositeScore >= 0.58) {
-                        finalAccuracy = Math.round(75 + Math.min(21, (maxCompositeScore - 0.58) * 75));
-                    } else if (maxCompositeScore >= 0.44) {
-                        finalAccuracy = Math.round(42 + (maxCompositeScore - 0.44) * 155);
+                    if (maxCompositeScore >= 0.68) {
+                        finalAccuracy = Math.round(75 + Math.min(23, (maxCompositeScore - 0.68) * 72));
+                    } else if (maxCompositeScore >= 0.55) {
+                        finalAccuracy = Math.round(45 + (maxCompositeScore - 0.55) * 175);
                     } else {
-                        finalAccuracy = Math.max(8, Math.round(Math.max(0, maxCompositeScore) * 88));
+                        finalAccuracy = Math.max(5, Math.round(Math.max(0, maxCompositeScore) * 80));
                     }
 
-                    resolve(Math.min(96, Math.max(0, finalAccuracy)));
+                    resolve(Math.min(98, Math.max(0, finalAccuracy)));
                 } catch {
                     resolve(0);
                 }
@@ -368,7 +394,10 @@ export function FaceRecognitionModal({
     };
 
     // BIOMETRIC VERIFICATION: Compare Live Scan Against Enrolled Profile Photo
-    const verifyFaceMatch = async (): Promise<{ match: boolean; similarity: number; error?: string; matchedUser?: any }> => {
+    const verifyFaceMatch = async (
+        liveEmbedding?: number[] | null,
+        liveness?: FaceLivenessPayload | null
+    ): Promise<{ match: boolean; similarity: number; error?: string; matchedUser?: any }> => {
         let videoEl = videoRef.current;
 
         let waits = 0;
@@ -422,10 +451,54 @@ export function FaceRecognitionModal({
 
         const validEmps = candidateProfiles.filter((emp: any) => emp && emp.faceImage && typeof emp.faceImage === 'string' && emp.faceImage.length > 20);
 
-        // =====================================================================
-        // Biometric Face Verification Engine
-        // =====================================================================
         const isClockAction = actionType === 'Clock In' || actionType === 'Clock Out' || actionType?.toLowerCase().includes('clock') || actionType?.toLowerCase().includes('check');
+
+        // Authoritative Biometric Verification Engine: Query server-side verification
+        if (videoEl && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+            try {
+                const snapCanvas = document.createElement('canvas');
+                const cropDim = Math.min(videoEl.videoWidth, videoEl.videoHeight);
+                snapCanvas.width = 160;
+                snapCanvas.height = 160;
+                const snapCtx = snapCanvas.getContext('2d');
+                if (snapCtx) {
+                    const cx = (videoEl.videoWidth - cropDim) / 2;
+                    const cy = (videoEl.videoHeight - cropDim) / 2;
+                    snapCtx.drawImage(videoEl, cx, cy, cropDim, cropDim, 0, 0, 160, 160);
+                    const liveB64 = snapCanvas.toDataURL('image/jpeg', 0.85);
+
+                    const targetEmpId = currentUser?._id || currentUser?.id;
+                    const actionParam = isClockAction ? 'clockIn' : 'login';
+                    const targetEmail = currentUser?.email || (userName && userName.includes('@') ? userName : undefined);
+
+                    const serverResult = await verifyFaceBiometric(
+                        liveB64,
+                        actionParam,
+                        targetEmpId,
+                        targetEmail,
+                        liveEmbedding,
+                        liveness
+                    );
+
+                    if (serverResult.verified && serverResult.similarity >= 50) {
+                        return {
+                            match: true,
+                            similarity: serverResult.similarity,
+                            matchedUser: serverResult.employee || currentUser || { name: userName }
+                        };
+                    } else if (serverResult.similarity > 0 || (serverResult.error && !serverResult.error.includes('unreachable') && !serverResult.error.includes('offline'))) {
+                        // Server processed the image and confirmed mismatch / unknown: strictly reject!
+                        return {
+                            match: false,
+                            similarity: serverResult.similarity || 20,
+                            error: serverResult.error || 'Unrecognized Face: Live scan does not match enrolled profile.'
+                        };
+                    }
+                }
+            } catch (err) {
+                console.warn('Server biometric verification unavailable, falling back to local client engine:', err);
+            }
+        }
 
         if (isClockAction) {
             const targetDisplayName = userName && userName !== 'Employee' ? userName.trim() : (currentUser?.name || 'Employee');
@@ -467,11 +540,40 @@ export function FaceRecognitionModal({
                 };
             }
 
-            // Strict Biometric Matching against target employee's photo
+            // Offline fallback: prefer @vladmandic/human embedding similarity when available
+            if (liveEmbedding && liveEmbedding.length > 0) {
+                let enrolledEmb: number[] | null =
+                    Array.isArray(targetProfile?.faceEmbedding) && targetProfile.faceEmbedding.length > 0
+                        ? targetProfile.faceEmbedding
+                        : null;
+                if (!enrolledEmb && targetFaceImage) {
+                    try {
+                        enrolledEmb = await extractEmbeddingFromImageSrc(formatImageSrc(targetFaceImage));
+                    } catch {}
+                }
+                if (enrolledEmb && enrolledEmb.length === liveEmbedding.length) {
+                    const sim = computeEmbeddingSimilarity(liveEmbedding, enrolledEmb);
+                    const pct = Math.round(sim * 100);
+                    if (sim >= FACEID_OPTIONS.threshold) {
+                        return {
+                            match: true,
+                            similarity: pct,
+                            matchedUser: { ...(targetProfile || {}), name: targetDisplayName }
+                        };
+                    }
+                    return {
+                        match: false,
+                        similarity: pct,
+                        error: `Face Mismatch (${pct}% similarity). Scanned face does not match ${targetDisplayName}'s enrolled biometric photo.`
+                    };
+                }
+            }
+
+            // Legacy pixel fallback if Human embedding unavailable
             const scores = await Promise.all(liveFeatures.map(feat => compareLiveWithEnrolled(feat, targetFaceImage!)));
             const bestScore = Math.max(...scores, 0);
 
-            // Strict Verification Threshold: Must achieve >= 70% match
+            // Strict Verification Threshold: Must achieve genuine match (>= 70%)
             if (bestScore >= 70) {
                 return {
                     match: true,
@@ -500,6 +602,19 @@ export function FaceRecognitionModal({
 
         const results = await Promise.all(
             validEmps.map(async (emp: any) => {
+                if (liveEmbedding && liveEmbedding.length > 0) {
+                    let empEmb: number[] | null =
+                        Array.isArray(emp.faceEmbedding) && emp.faceEmbedding.length > 0 ? emp.faceEmbedding : null;
+                    if (!empEmb && emp.faceImage) {
+                        try {
+                            empEmb = await extractEmbeddingFromImageSrc(formatImageSrc(emp.faceImage));
+                        } catch {}
+                    }
+                    if (empEmb && empEmb.length === liveEmbedding.length) {
+                        const score = Math.round(computeEmbeddingSimilarity(liveEmbedding, empEmb) * 100);
+                        return { score, emp };
+                    }
+                }
                 const scores = await Promise.all(liveFeatures.map(feat => compareLiveWithEnrolled(feat, emp.faceImage)));
                 const score = Math.max(...scores, 0);
                 return { score, emp };
@@ -516,6 +631,7 @@ export function FaceRecognitionModal({
             }
         }
 
+        // Strict 1-to-N Recognition: Requires >= 70% match to confirm authentic identity
         if (bestScore >= 70 && bestMatchEmp) {
             return {
                 match: true,
@@ -527,7 +643,7 @@ export function FaceRecognitionModal({
         return {
             match: false,
             similarity: bestScore,
-            error: `Unrecognized Face (${bestScore}% similarity). Live scan does not match any enrolled employee photo.`
+            error: `Face Mismatch (${bestScore}% similarity). Live scan does not match any enrolled employee photo.`
         };
     };
 
@@ -535,118 +651,121 @@ export function FaceRecognitionModal({
     const [autoRetryCountdown, setAutoRetryCountdown] = useState<number | null>(null);
     const scanSessionRef = useRef<number>(0);
 
-    const checkFaceInCircleStatus = (video: HTMLVideoElement | null): { ok: boolean; message: string } => {
-        if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
-            return { ok: false, message: '👤 Initializing camera...' };
-        }
-        try {
-            const canvas = document.createElement('canvas');
-            canvas.width = 48;
-            canvas.height = 48;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) return { ok: true, message: '🎯 Aligning face in circle...' };
-
-            const cw = video.videoWidth;
-            const ch = video.videoHeight;
-            const size = Math.min(cw, ch) * 0.75;
-            const cropX = (cw - size) / 2;
-            const cropY = (ch - size) / 2;
-
-            ctx.drawImage(video, cropX, cropY, size, size, 0, 0, 48, 48);
-            const imgData = ctx.getImageData(0, 0, 48, 48);
-            const pixels = imgData.data;
-
-            let skinPixelCount = 0;
-            let sumLum = 0;
-            let sumLumSq = 0;
-            const totalPixels = 48 * 48;
-
-            for (let i = 0; i < pixels.length; i += 4) {
-                const r = pixels[i];
-                const g = pixels[i + 1];
-                const b = pixels[i + 2];
-
-                const yVal = 0.299 * r + 0.587 * g + 0.114 * b;
-                sumLum += yVal;
-                sumLumSq += yVal * yVal;
-
-                const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
-                const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-
-                // Robust human face & skin tone detector (handles warm/cool lighting, beards, shadows)
-                const isSkinYCbCr = (cr >= 105 && cr <= 195 && cb >= 60 && cb <= 155);
-                const isOrganicTone = (r > 30 && g > 18 && b > 12) && (r >= g - 5);
-
-                if (isSkinYCbCr || isOrganicTone) {
-                    skinPixelCount++;
-                }
-            }
-
-            const skinRatio = skinPixelCount / totalPixels;
-            const meanLum = sumLum / totalPixels;
-            const lumVariance = (sumLumSq / totalPixels) - (meanLum * meanLum);
-
-            // Rejects completely pitch-black feed or solid blank monotone frames
-            if (meanLum < 4 || lumVariance < 1.0) {
-                return { ok: false, message: '💡 Increase lighting or face the camera' };
-            }
-
-            // Checks that face/person presence is in the circular frame
-            if (skinRatio < 0.015) {
-                return { ok: false, message: '👤 Position face inside the green circle' };
-            }
-
-            return { ok: true, message: '🎯 Face detected inside circle' };
-        } catch {
-            return { ok: true, message: '🎯 Aligning face in circle...' };
-        }
-    };
-
     const runScanSequence = async (sessionId: number) => {
         const targetDisplayName = userName && userName !== 'Employee' ? userName : 'Employee';
+        setFaceChecks(createInitialChecks());
+
+        setStatusMessage('🧠 Loading Human AI FaceID models...');
+        let human: Awaited<ReturnType<typeof getHuman>>;
+        try {
+            human = await getHuman();
+        } catch (err) {
+            console.warn('Human AI load warning:', err);
+            setScanState('failed');
+            setStatusMessage('❌ Failed to load Human AI biometric models.');
+            return;
+        }
+        if (scanSessionRef.current !== sessionId) return;
 
         // 1. Wait for live camera stream to initialize
         while (scanSessionRef.current === sessionId && (!videoRef.current || videoRef.current.readyState < 2)) {
             await new Promise(r => setTimeout(r, 100));
         }
-        if (scanSessionRef.current !== sessionId) return;
+        if (scanSessionRef.current !== sessionId || !videoRef.current) return;
 
-        // 2. Active Face Detection & Proximity Loop: Wait until face is inside circle
-        let faceDetected = false;
-        while (scanSessionRef.current === sessionId && !faceDetected) {
-            const status = checkFaceInCircleStatus(videoRef.current);
-            if (status.ok) {
-                faceDetected = true;
+        const videoEl = videoRef.current;
+        const blink: BlinkTracker = { start: 0, end: 0, time: 0, detected: false };
+        const startTime = human.now();
+        let loopActive = true;
+
+        // Continuous background detection loop matching demo/faceid/index.ts
+        const runDetectionLoop = async () => {
+            if (!loopActive || scanSessionRef.current !== sessionId || videoEl.paused) return;
+            try {
+                await human.detect(videoEl);
+            } catch {}
+            if (loopActive && scanSessionRef.current === sessionId) {
+                requestAnimationFrame(runDetectionLoop);
+            }
+        };
+        requestAnimationFrame(runDetectionLoop);
+
+        // Continuous validation + canvas draw loop matching demo/faceid/index.ts
+        let finalFace: any = null;
+        let finalChecks: FaceIdChecks = createInitialChecks();
+        let allPassed = false;
+
+        while (scanSessionRef.current === sessionId) {
+            const canvas = canvasRef.current;
+            if (canvas && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+                if (canvas.width !== videoEl.videoWidth || canvas.height !== videoEl.videoHeight) {
+                    canvas.width = videoEl.videoWidth;
+                    canvas.height = videoEl.videoHeight;
+                }
+                const interpolated = human.next(human.result);
+                human.draw.canvas(videoEl, canvas);
+                await human.draw.all(canvas, interpolated);
+            }
+
+            const evalRes = evaluateFaceIdResult(human, human.result, blink, startTime);
+            finalChecks = evalRes.checks;
+            finalFace = evalRes.face;
+            setFaceChecks(evalRes.checks);
+            setStatusMessage(evalRes.statusHint);
+
+            const gateKeys = [
+                evalRes.checks.faceCount.status,
+                evalRes.checks.faceConfidence.status,
+                evalRes.checks.facingCenter.status,
+                evalRes.checks.lookingCenter.status,
+                evalRes.checks.blinkDetected.status,
+                evalRes.checks.faceSize.status,
+                evalRes.checks.antispoofCheck.status,
+                evalRes.checks.livenessCheck.status,
+                evalRes.checks.distance.status,
+                evalRes.checks.descriptor.status,
+            ];
+            const passedCount = gateKeys.filter(Boolean).length;
+            setScanProgress(Math.round((passedCount / gateKeys.length) * 90));
+
+            if (evalRes.allOk) {
+                allPassed = true;
                 break;
             }
-            setScanProgress(0);
-            setStatusMessage(status.message);
-            await new Promise(r => setTimeout(r, 180));
+            if (!evalRes.checks.timeout.status) {
+                allPassed = false;
+                break;
+            }
+
+            await new Promise(r => setTimeout(r, 33));
         }
+
+        loopActive = false;
         if (scanSessionRef.current !== sessionId) return;
 
-        // 3. Stage 1: Face Acquired & Alignment (25%)
-        setScanProgress(25);
-        setStatusMessage(`🎯 Face detected! Aligning for ${targetDisplayName}...`);
-        await new Promise(r => setTimeout(r, 350));
-        if (scanSessionRef.current !== sessionId) return;
+        if (!allPassed || !finalFace?.embedding) {
+            setScanState('failed');
+            setScanProgress(0);
+            const reason = !finalChecks.timeout.status
+                ? 'FaceID validation timed out. Ensure good lighting, look at camera, and blink naturally.'
+                : 'FaceID validation checks did not pass.';
+            setStatusMessage(`❌ ${reason}`);
+            toast.error(`❌ ${reason}`);
+            return;
+        }
 
-        // Stage 2: Feature Matrix (55%)
-        setScanProgress(55);
-        setStatusMessage('🔍 Stage 1/3: Scanning Biometric Features...');
-        await new Promise(r => setTimeout(r, 350));
-        if (scanSessionRef.current !== sessionId) return;
+        const capturedEmbedding = Array.from(finalFace.embedding as number[]);
+        const capturedLiveness: FaceLivenessPayload = {
+            realScore: finalFace.real || 0,
+            liveScore: finalFace.live || 0,
+            blinked: blink.detected,
+            isLive: true,
+        };
 
-        // Stage 3: Biometric Identity Match (80%)
-        setScanProgress(80);
-        setStatusMessage(`🛡️ Stage 2/3: Matching against ${targetDisplayName}'s enrolled photo...`);
-        await new Promise(r => setTimeout(r, 350));
-        if (scanSessionRef.current !== sessionId) return;
-
-        // Stage 4: Verification Result (95%)
+        // Server-Side Biometric Validation (95%)
         setScanProgress(95);
-        setStatusMessage('⚡ Stage 3/3: Finalizing biometric verification...');
-        const result = await verifyFaceMatch();
+        setStatusMessage(`🛡️ Verifying ${targetDisplayName} against MongoDB records...`);
+        const result = await verifyFaceMatch(capturedEmbedding, capturedLiveness);
         if (scanSessionRef.current !== sessionId) return;
 
         setMatchScore(result.similarity);
@@ -655,9 +774,16 @@ export function FaceRecognitionModal({
             setMatchScore(result.similarity);
             setScanProgress(result.similarity);
             setScanState('failed');
-            const reason = result.error || `Face Mismatch (${result.similarity}% match). Live scan does not match ${targetDisplayName}'s enrolled photo.`;
+            const isLogin = actionType?.toLowerCase().includes('login');
+            const reason = result.error || (isLogin
+                ? `Face Not Recognized (${result.similarity}% match). Scanned face did not match any enrolled employee photo.`
+                : `Face Mismatch (${result.similarity}% match). Live scan does not match ${targetDisplayName}'s enrolled photo.`);
             setStatusMessage(`❌ ${reason}`);
-            toast.error(`❌ Biometric Face Mismatch (${result.similarity}%). Identity does not match ${targetDisplayName}.`);
+            if (isLogin) {
+                toast.error(`❌ Biometric Face Not Recognized (${result.similarity}%). Ensure good lighting and look directly into the camera.`);
+            } else {
+                toast.error(`❌ Biometric Face Mismatch (${result.similarity}%). Identity does not match ${targetDisplayName}.`);
+            }
             return;
         }
 
@@ -765,10 +891,15 @@ export function FaceRecognitionModal({
         <Dialog open={isOpen} onOpenChange={(open) => { if (!open) { stopCamera(); onClose(); } }}>
             <DialogContent
                 style={{
-                    maxHeight: 'min(92vh, 660px)',
-                    width: 'min(calc(100vw - 2rem), 420px)',
+                    maxHeight: 'min(94vh, 720px)',
+                    width: 'min(calc(100vw - 2rem), 460px)',
+                    maxWidth: '460px',
+                    backgroundColor: '#020617',
+                    color: '#ffffff',
+                    borderColor: 'rgba(255,255,255,0.18)',
+                    padding: '20px',
                 }}
-                className="max-w-[420px] max-w-md w-full p-5 sm:p-6 rounded-3xl border border-slate-800 bg-slate-950 text-white shadow-2xl flex flex-col items-center justify-center space-y-3 overflow-y-auto relative"
+                className="max-w-[460px] w-full p-5 sm:p-6 rounded-3xl border border-white/20 bg-slate-950 text-white shadow-2xl flex flex-col items-center justify-center space-y-3 overflow-y-auto relative"
             >
                 {/* Glowing biometric accent strip */}
                 <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.5)]" />
@@ -787,10 +918,36 @@ export function FaceRecognitionModal({
                                 : (userName && userName !== 'Employee' ? userName : 'Employee')}
                         </span>
                     </DialogDescription>
+
+                    {/* Display Flash status indicator when camera is active */}
+                    {hasCamera && (
+                        <div className="inline-flex items-center px-3 py-1 mt-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-xs font-semibold shadow-xs animate-in fade-in duration-300">
+                            <span>Display Flash Active • Illuminating Face</span>
+                        </div>
+                    )}
                 </DialogHeader>
 
-                {/* 100% Mathematically Concentric Circular Camera Viewport */}
-                <div style={{ width: 248, height: 248, position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '2px auto', flexShrink: 0 }}>
+                {/* Enlarged Concentric Camera Viewport with Intense White Display Flash Halo */}
+                <div style={{ width: 290, height: 290, position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '4px auto', flexShrink: 0 }}>
+                    {/* Outer Glowing White Softbox Halo - Projects forward illumination onto face */}
+                    {hasCamera && (
+                        <div
+                            style={{
+                                position: 'absolute',
+                                width: 296,
+                                height: 296,
+                                borderRadius: '50%',
+                                backgroundColor: '#ffffff',
+                                boxShadow: scanState === 'failed'
+                                    ? '0 0 32px 10px rgba(244, 63, 94, 0.55)'
+                                    : '0 0 36px 12px rgba(255, 255, 255, 0.35), 0 0 60px 18px rgba(16, 185, 129, 0.28)',
+                                pointerEvents: 'none',
+                                zIndex: 5,
+                            }}
+                            className="transition-all duration-300"
+                        />
+                    )}
+
                     {/* SVG Circular Progress Ring */}
                     <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 20 }} className="-rotate-90" viewBox="0 0 100 100">
                         <circle
@@ -798,8 +955,8 @@ export function FaceRecognitionModal({
                             cy="50"
                             r="46"
                             fill="transparent"
-                            stroke={scanState === 'failed' ? '#f43f5e' : '#1e293b'}
-                            strokeWidth="3.5"
+                            stroke={scanState === 'failed' ? 'rgba(244, 63, 94, 0.3)' : 'rgba(255, 255, 255, 0.35)'}
+                            strokeWidth="3"
                             className="transition-all duration-300"
                         />
                         <circle
@@ -816,14 +973,28 @@ export function FaceRecognitionModal({
                         />
                     </svg>
 
-                    {/* Masked Camera Circle Container with Strict Overflow Clip */}
-                    <div style={{ width: 228, height: 228, borderRadius: '50%', overflow: 'hidden', position: 'relative', flexShrink: 0, zIndex: 10 }} className="bg-slate-900 border-2 border-slate-800 flex items-center justify-center shadow-inner">
+                    {/* Masked Camera Circle Container - Enlarged to 270px with live Human AI canvas overlay */}
+                    <div style={{ width: 270, height: 270, borderRadius: '50%', overflow: 'hidden', position: 'relative', flexShrink: 0, zIndex: 10 }} className="bg-black border-3 border-white flex items-center justify-center shadow-inner">
                         <video
                             ref={videoRef}
                             autoPlay
                             playsInline
                             muted
                             style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover', transform: 'scaleX(-1)' }}
+                            className={hasCamera ? 'block' : 'hidden'}
+                        />
+                        <canvas
+                            ref={canvasRef}
+                            style={{
+                                position: 'absolute',
+                                inset: 0,
+                                width: '100%',
+                                height: '100%',
+                                borderRadius: '50%',
+                                objectFit: 'cover',
+                                pointerEvents: 'none',
+                                zIndex: 15,
+                            }}
                             className={hasCamera ? 'block' : 'hidden'}
                         />
 
@@ -837,47 +1008,24 @@ export function FaceRecognitionModal({
                             </div>
                         )}
 
-                        {/* High-Tech Circular Biometric Reticle & Laser Sweep Overlay */}
-                        {hasCamera && scanState !== 'verified' && (
-                            <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
-                                <div style={{ width: 176, height: 176 }} className={`relative rounded-full border border-dashed transition-all duration-300 ${
-                                    scanState === 'failed'
-                                        ? 'border-rose-500/80 bg-rose-500/10 shadow-[0_0_20px_rgba(244,63,94,0.5)]'
-                                        : 'border-emerald-400/80 bg-emerald-500/5 shadow-[0_0_15px_rgba(52,211,153,0.3)]'
-                                }`}>
-                                    {/* Moving Laser Scanning Line */}
-                                    {scanState === 'scanning' && (
-                                        <div
-                                            className="absolute left-2 right-2 h-0.5 bg-emerald-400 shadow-[0_0_10px_#34d399] transition-all duration-100 rounded-full"
-                                            style={{ top: `${Math.min(92, Math.max(8, scanProgress))}%` }}
-                                        />
-                                    )}
-
-                                    {/* Subtle Crosshair Reticle Center Accents */}
-                                    <div className="absolute top-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-emerald-400 rounded-full" />
-                                    <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-emerald-400 rounded-full" />
-                                    <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1.5 h-1.5 bg-emerald-400 rounded-full" />
-                                    <div className="absolute right-0 top-1/2 -translate-y-1/2 w-1.5 h-1.5 bg-emerald-400 rounded-full" />
-                                </div>
-                            </div>
-                        )}
+                        {/* Note: Inner dashed circle and moving horizontal laser sweep line REMOVED for clean, unobstructed biometric framing */}
 
                         {/* Verified Success Overlay */}
                         {scanState === 'verified' && (
-                            <div className="absolute inset-0 flex flex-col items-center justify-center bg-emerald-950/80 backdrop-blur-xs p-3 text-center z-30 animate-in fade-in zoom-in duration-200">
-                                <div className="w-14 h-14 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center mb-2 shadow-[0_0_20px_rgba(52,211,153,0.5)]">
-                                    <CheckCircle2 className="h-8 w-8 text-emerald-400" />
+                            <div className="absolute inset-0 flex flex-col items-center justify-center bg-emerald-950/85 backdrop-blur-xs p-3 text-center z-30 animate-in fade-in zoom-in duration-200">
+                                <div className="w-16 h-16 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center mb-2 shadow-[0_0_20px_rgba(52,211,153,0.5)]">
+                                    <CheckCircle2 className="h-9 w-9 text-emerald-400" />
                                 </div>
-                                <span className="text-sm font-bold text-white tracking-wide">{scanProgress}% Match Verified</span>
+                                <span className="text-base font-bold text-white tracking-wide">{scanProgress}% Match Verified</span>
                                 <span className="text-xs text-emerald-300 mt-0.5 font-medium">Welcome, {matchedUserResult?.name || (userName && userName !== 'Employee' ? userName : 'Employee')}!</span>
                             </div>
                         )}
 
                         {/* Failed Overlay Only */}
                         {scanState === 'failed' && (
-                            <div className="absolute inset-0 flex flex-col items-center justify-center bg-rose-950/85 backdrop-blur-xs p-3 text-center z-30 animate-in fade-in zoom-in duration-200">
-                                <XCircle className="h-12 w-12 text-rose-500 animate-bounce mb-1" />
-                                <span className="text-sm font-bold text-rose-200">Face Mismatch</span>
+                            <div className="absolute inset-0 flex flex-col items-center justify-center bg-rose-950/90 backdrop-blur-xs p-3 text-center z-30 animate-in fade-in zoom-in duration-200">
+                                <XCircle className="h-14 w-14 text-rose-500 animate-bounce mb-1" />
+                                <span className="text-base font-bold text-rose-200">Face Mismatch</span>
                                 <span className="text-xs text-rose-300 mt-0.5 font-medium">{scanProgress}% Match (Required &ge; 70%)</span>
                             </div>
                         )}
@@ -900,6 +1048,58 @@ export function FaceRecognitionModal({
                         <p className={`text-xs font-medium max-w-[280px] leading-relaxed ${scanState === 'failed' ? 'text-rose-400 font-semibold' : 'text-slate-400'}`}>
                             {statusMessage}
                         </p>
+                    )}
+
+                    {/* Live FaceID Validation Checklist (matching @vladmandic/human FaceID demo) */}
+                    {hasCamera && scanState === 'scanning' && (
+                        <div
+                            style={{
+                                display: 'grid',
+                                gridTemplateColumns: '1fr 1fr',
+                                gap: '6px',
+                                width: '100%',
+                                paddingTop: '8px',
+                                fontSize: '10px',
+                            }}
+                        >
+                            {[
+                                faceChecks.faceCount,
+                                faceChecks.faceConfidence,
+                                faceChecks.facingCenter,
+                                faceChecks.lookingCenter,
+                                faceChecks.blinkDetected,
+                                faceChecks.faceSize,
+                                faceChecks.antispoofCheck,
+                                faceChecks.livenessCheck,
+                                faceChecks.distance,
+                                faceChecks.descriptor,
+                            ].map((item) => (
+                                <div
+                                    key={item.label}
+                                    style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        padding: '4px 8px',
+                                        borderRadius: '6px',
+                                        border: item.status
+                                            ? '1px solid rgba(16, 185, 129, 0.45)'
+                                            : '1px solid rgba(244, 63, 94, 0.35)',
+                                        backgroundColor: item.status
+                                            ? 'rgba(16, 185, 129, 0.15)'
+                                            : 'rgba(244, 63, 94, 0.1)',
+                                        color: item.status ? '#6ee7b7' : '#fda4af',
+                                    }}
+                                >
+                                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>
+                                        {item.label}
+                                    </span>
+                                    <span style={{ fontFamily: 'monospace', fontWeight: 700, marginLeft: '4px' }}>
+                                        {item.status ? (item.val ? item.val : 'ok') : (item.val ? item.val : 'wait')}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
                     )}
                 </div>
 

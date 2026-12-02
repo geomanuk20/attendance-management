@@ -3,6 +3,7 @@ import asyncHandler from 'express-async-handler';
 import Employee from '../models/employeeModel.js';
 import { ensureSeedData } from '../config/seedData.js';
 import { protect, admin } from '../middleware/authMiddleware.js';
+import { analyzeFaceBuffer } from '../services/humanNodeService.js';
 
 const router = express.Router();
 
@@ -22,7 +23,7 @@ const getEmployees = asyncHandler(async (req, res) => {
 // @route   POST /api/employees
 // @access  Public
 const createEmployee = asyncHandler(async (req, res) => {
-    const { name, email, password, phone, department, position, role, employeeCode, salary, hireDate, address, emergencyContact, ctc, basicSalary, hra, otherAllowances, faceImage, faceEmbedding, employmentType } = req.body;
+    const { name, email, password, phone, department, position, role, employeeCode, salary, hireDate, address, emergencyContact, ctc, basicSalary, hra, otherAllowances, faceImage, faceEmbedding, employmentType, workStartTime, workEndTime } = req.body;
 
     const employeeExists = await Employee.findOne({ email });
 
@@ -33,6 +34,17 @@ const createEmployee = asyncHandler(async (req, res) => {
 
     try {
         const parsedHireDate = hireDate && !isNaN(new Date(hireDate).getTime()) ? new Date(hireDate) : new Date();
+
+        let resolvedEmbedding = Array.isArray(faceEmbedding) && faceEmbedding.length > 0 ? faceEmbedding : [];
+        if (resolvedEmbedding.length === 0 && faceImage && faceImage.length > 50) {
+            try {
+                const b64 = faceImage.includes('base64,') ? faceImage.split('base64,')[1] : faceImage;
+                const analysis = await analyzeFaceBuffer(Buffer.from(b64, 'base64'));
+                if (analysis?.embedding?.length > 0) {
+                    resolvedEmbedding = analysis.embedding;
+                }
+            } catch {}
+        }
 
         const employee = await Employee.create({
             name,
@@ -52,8 +64,10 @@ const createEmployee = asyncHandler(async (req, res) => {
             hra: hra || 0,
             otherAllowances: otherAllowances || 0,
             faceImage: faceImage || '',
-            faceEmbedding: faceEmbedding || [],
-            employmentType: employmentType || 'Full-Time'
+            faceEmbedding: resolvedEmbedding,
+            employmentType: employmentType || 'Full-Time',
+            workStartTime: workStartTime || '',
+            workEndTime: workEndTime || ''
         });
 
         res.status(201).json(employee);
@@ -82,6 +96,15 @@ const updateEmployee = asyncHandler(async (req, res) => {
     // Save face biometric photo & embedding if provided
     if (req.body.faceImage !== undefined) {
         employee.faceImage = req.body.faceImage;
+        if (req.body.faceEmbedding === undefined && req.body.faceImage && req.body.faceImage.length > 50) {
+            try {
+                const b64 = req.body.faceImage.includes('base64,') ? req.body.faceImage.split('base64,')[1] : req.body.faceImage;
+                const analysis = await analyzeFaceBuffer(Buffer.from(b64, 'base64'));
+                if (analysis?.embedding?.length > 0) {
+                    employee.faceEmbedding = analysis.embedding;
+                }
+            } catch {}
+        }
     }
     if (req.body.faceEmbedding !== undefined) {
         employee.faceEmbedding = req.body.faceEmbedding;
@@ -111,6 +134,8 @@ const updateEmployee = asyncHandler(async (req, res) => {
         if (req.body.basicSalary !== undefined) employee.basicSalary = req.body.basicSalary;
         if (req.body.hra !== undefined) employee.hra = req.body.hra;
         if (req.body.otherAllowances !== undefined) employee.otherAllowances = req.body.otherAllowances;
+        if (req.body.workStartTime !== undefined) employee.workStartTime = req.body.workStartTime;
+        if (req.body.workEndTime !== undefined) employee.workEndTime = req.body.workEndTime;
     }
 
     const updatedEmployee = await employee.save();

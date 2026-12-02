@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, Sparkles, Loader2 } from 'lucide-react';
+import { ShieldCheck, Loader2 } from 'lucide-react';
 
 interface ModernSpinnerProps {
   label?: string;
@@ -49,7 +49,6 @@ export function ModernSpinner({
       {/* Modern Gradient Shimmer Text */}
       {label && (
         <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-indigo-400 animate-spin" style={{ animationDuration: '3s' }} />
           <span className="text-sm font-semibold tracking-wide bg-gradient-to-r from-slate-200 via-indigo-200 to-cyan-300 bg-clip-text text-transparent animate-pulse">
             {label}
           </span>

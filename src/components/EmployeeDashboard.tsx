@@ -636,61 +636,73 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
             </div>
 
             {/* Casual Leave */}
-            <div className="flex items-center justify-between p-4 rounded-xl bg-muted/40 border border-border/70 hover:bg-muted/60 transition-colors">
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">🏖️</span>
-                <div>
+            <div className="flex items-center justify-between gap-3 p-4 rounded-xl bg-muted/40 border border-border/70 hover:bg-muted/60 transition-colors">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="text-2xl shrink-0">🏖️</span>
+                <div className="min-w-0">
                   <p className="text-sm font-semibold text-foreground">Casual Leave (CL)</p>
                   <p className="text-xs text-muted-foreground">Annual quota: {leaveStats.casualQuota} Days • Used: {leaveStats.casualUsed} Days</p>
                 </div>
               </div>
-              <span className="px-3.5 py-1.5 rounded-lg leave-pill-emerald font-bold text-xs whitespace-nowrap">
+              <span
+                style={{ padding: '6px 12px', minWidth: '88px', textAlign: 'center', flexShrink: 0 }}
+                className="rounded-lg leave-pill-emerald font-bold text-xs whitespace-nowrap"
+              >
                 {leaveStats.casualLeft} Days Left
               </span>
             </div>
 
             {/* Sick Leave */}
-            <div className="flex items-center justify-between p-4 rounded-xl bg-muted/40 border border-border/70 hover:bg-muted/60 transition-colors">
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">💊</span>
-                <div>
+            <div className="flex items-center justify-between gap-3 p-4 rounded-xl bg-muted/40 border border-border/70 hover:bg-muted/60 transition-colors">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="text-2xl shrink-0">💊</span>
+                <div className="min-w-0">
                   <p className="text-sm font-semibold text-foreground">Sick Leave (SL)</p>
                   <p className="text-xs text-muted-foreground">Annual quota: {leaveStats.sickQuota} Days • Used: {leaveStats.sickUsed} Days</p>
                 </div>
               </div>
-              <span className="px-3.5 py-1.5 rounded-lg leave-pill-blue font-bold text-xs whitespace-nowrap">
+              <span
+                style={{ padding: '6px 12px', minWidth: '88px', textAlign: 'center', flexShrink: 0 }}
+                className="rounded-lg leave-pill-blue font-bold text-xs whitespace-nowrap"
+              >
                 {leaveStats.sickLeft} Days Left
               </span>
             </div>
 
             {/* Annual Leave */}
-            <div className="flex items-center justify-between p-4 rounded-xl bg-muted/40 border border-border/70 hover:bg-muted/60 transition-colors">
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">📅</span>
-                <div>
+            <div className="flex items-center justify-between gap-3 p-4 rounded-xl bg-muted/40 border border-border/70 hover:bg-muted/60 transition-colors">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="text-2xl shrink-0">📅</span>
+                <div className="min-w-0">
                   <p className="text-sm font-semibold text-foreground">Annual Leave (AL)</p>
                   <p className="text-xs text-muted-foreground">Annual quota: {leaveStats.annualQuota} Days • Used: {leaveStats.annualUsed} Days</p>
                 </div>
               </div>
-              <span className="px-3.5 py-1.5 rounded-lg leave-pill-amber font-bold text-xs whitespace-nowrap">
+              <span
+                style={{ padding: '6px 12px', minWidth: '88px', textAlign: 'center', flexShrink: 0 }}
+                className="rounded-lg leave-pill-amber font-bold text-xs whitespace-nowrap"
+              >
                 {leaveStats.annualLeft} Days Left
               </span>
             </div>
 
             {/* Week Off Policy */}
-            <div className="flex items-center justify-between p-4 rounded-xl bg-muted/40 border border-border/70 hover:bg-muted/60 transition-colors">
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">🏖️</span>
-                <div>
+            <div className="flex items-center justify-between gap-3 p-4 rounded-xl bg-muted/40 border border-border/70 hover:bg-muted/60 transition-colors">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="text-2xl shrink-0">🏖️</span>
+                <div className="min-w-0">
                   <p className="text-sm font-semibold text-foreground">Week Off Policy</p>
                   <p className="text-xs text-muted-foreground">
                     {monthlyWeekOffCount} of 4 Scheduled This Month • {isTodayWeekOff ? '🏖️ Today is Week Off' : '💼 Regular Work Day'}
                   </p>
                 </div>
               </div>
-              <span className={`px-3.5 py-1.5 rounded-lg font-bold text-xs whitespace-nowrap ${
-                isTodayWeekOff ? 'leave-pill-indigo' : 'leave-pill-slate'
-              }`}>
+              <span
+                style={{ padding: '6px 12px', minWidth: '88px', textAlign: 'center', flexShrink: 0 }}
+                className={`rounded-lg font-bold text-xs whitespace-nowrap ${
+                  isTodayWeekOff ? 'leave-pill-indigo' : 'leave-pill-slate'
+                }`}
+              >
                 {Math.max(0, 4 - monthlyWeekOffCount)} Left
               </span>
             </div>
@@ -700,8 +712,19 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
 
       {/* Official Holidays Dialog Modal */}
       <Dialog open={isHolidaysModalOpen} onOpenChange={setIsHolidaysModalOpen}>
-        <DialogContent className="max-w-lg w-full p-6 rounded-2xl border border-border bg-card text-card-foreground shadow-2xl space-y-4">
-          <DialogHeader className="p-0 space-y-1">
+        <DialogContent
+          style={{
+            width: 'min(92vw, 520px)',
+            maxWidth: '520px',
+            maxHeight: '85vh',
+            display: 'flex',
+            flexDirection: 'column',
+            padding: '24px',
+            overflow: 'hidden',
+          }}
+          className="max-w-lg w-full p-6 rounded-2xl border border-border bg-card text-card-foreground shadow-2xl space-y-4"
+        >
+          <DialogHeader className="p-0 space-y-1 shrink-0">
             <DialogTitle className="text-lg font-bold flex items-center gap-2 text-foreground">
               <span>🎉</span> Upcoming Holidays (2026 - 2027)
             </DialogTitle>
@@ -710,11 +733,11 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3 pt-2">
+          <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: '12px', paddingTop: '8px' }}>
             {/* Next Holiday Top Banner */}
             {nextHoliday && (
-              <div className="p-4 rounded-xl holiday-banner-emerald flex items-center justify-between">
-                <div>
+              <div className="p-4 rounded-xl holiday-banner-emerald flex items-center justify-between gap-3 shrink-0">
+                <div className="min-w-0">
                   <p className="text-xs font-bold holiday-banner-title flex items-center gap-1">
                     <span>🌟 Next Upcoming Holiday</span>
                   </p>
@@ -723,14 +746,17 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
                     {formatHolidayDate(nextHoliday.date)} • {nextHoliday.day}
                   </p>
                 </div>
-                <div className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs sm:text-sm shadow-xs whitespace-nowrap">
+                <div
+                  style={{ padding: '8px 14px', flexShrink: 0 }}
+                  className="rounded-xl bg-emerald-600 text-white font-bold text-xs sm:text-sm shadow-xs whitespace-nowrap"
+                >
                   {getDaysUntilText(nextHoliday.date)}
                 </div>
               </div>
             )}
 
             {/* List of Holiday items */}
-            <div className="max-h-[380px] overflow-y-auto space-y-3 pr-1 pt-1">
+            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px', paddingRight: '4px' }}>
               {COMPANY_HOLIDAYS.map((holiday) => {
                 const isNext = holiday.id === nextHoliday?.id;
                 const isPast = holiday.date < todayDateStr;
@@ -739,7 +765,7 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
                 return (
                   <div
                     key={holiday.id}
-                    className={`flex items-center justify-between p-4 rounded-xl border transition-colors ${
+                    className={`flex items-center justify-between gap-3 p-4 rounded-xl border transition-colors ${
                       isNext
                         ? 'bg-emerald-500/10 border-emerald-500/40 hover:bg-emerald-500/15'
                         : isPast
@@ -747,13 +773,16 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
                         : 'bg-muted/40 border-border/70 hover:bg-muted/60'
                     }`}
                   >
-                    <div className="flex items-center gap-3">
-                      <span className="text-2xl">{holiday.icon}</span>
-                      <div>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="text-2xl shrink-0">{holiday.icon}</span>
+                      <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <p className="text-sm font-semibold text-foreground">{holiday.name}</p>
                           {isNext && (
-                            <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-500 text-white leading-none">
+                            <span
+                              style={{ padding: '2px 8px' }}
+                              className="text-[10px] font-bold rounded-full bg-emerald-500 text-white leading-none"
+                            >
                               Next
                             </span>
                           )}
@@ -764,7 +793,8 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
                       </div>
                     </div>
                     <span
-                      className={`px-3.5 py-1.5 rounded-lg font-bold text-xs whitespace-nowrap ${
+                      style={{ padding: '6px 12px', minWidth: '88px', textAlign: 'center', flexShrink: 0 }}
+                      className={`rounded-lg font-bold text-xs whitespace-nowrap ${
                         isNext
                           ? 'leave-pill-emerald'
                           : isPast

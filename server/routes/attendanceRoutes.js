@@ -2,6 +2,7 @@ import express from 'express';
 import asyncHandler from 'express-async-handler';
 import Attendance from '../models/attendanceModel.js';
 import CompanySettings from '../models/companySettingsModel.js';
+import Employee from '../models/employeeModel.js';
 
 const router = express.Router();
 
@@ -96,11 +97,39 @@ const clockIn = asyncHandler(async (req, res) => {
 
     const clockInVal = clientClockIn || clockInTime || getNowTimeStr(timeZone);
 
+    // Resolve individual employee shift start time, falling back to CompanySettings
+    let attendanceStatus = 'Present';
+    try {
+        const [emp, settings] = await Promise.all([
+            Employee.findById(employeeId).select('workStartTime').lean(),
+            CompanySettings.findOne().select('workStartTime').lean(),
+        ]);
+        const shiftStart = (emp?.workStartTime && emp.workStartTime.trim()) || settings?.workStartTime || '09:00';
+
+        const parseToMinutes = (str) => {
+            if (!str || typeof str !== 'string') return null;
+            const match = str.trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i);
+            if (!match) return null;
+            let hrs = parseInt(match[1], 10);
+            const mins = parseInt(match[2], 10);
+            const mer = match[3]?.toUpperCase();
+            if (mer === 'PM' && hrs < 12) hrs += 12;
+            if (mer === 'AM' && hrs === 12) hrs = 0;
+            return hrs * 60 + mins;
+        };
+
+        const shiftStartMins = parseToMinutes(shiftStart);
+        const clockInMins = parseToMinutes(clockInVal);
+        if (shiftStartMins !== null && clockInMins !== null && clockInMins > shiftStartMins + 15) {
+            attendanceStatus = 'Late';
+        }
+    } catch {}
+
     const attendance = await Attendance.create({
         employeeId,
         date,
         clockIn: clockInVal,
-        status: 'Present',
+        status: attendanceStatus,
     });
 
     const populated = await Attendance.findById(attendance._id).populate('employeeId', 'name department employeeCode role position');

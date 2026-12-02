@@ -432,7 +432,7 @@ export function Attendance({ userRole = 'admin' }: AttendanceProps) {
     return clean.length > 20;
   };
 
-  const handleCapturedCameraPhoto = async (capturedDataUrl: string) => {
+  const handleCapturedCameraPhoto = async (capturedDataUrl: string, faceEmbedding?: number[] | null) => {
     const empId = user?.id || user?._id;
     if (!empId) {
       toast.error('Session error. Please logout and login again.');
@@ -440,8 +440,12 @@ export function Attendance({ userRole = 'admin' }: AttendanceProps) {
     }
     setIsFaceUploading(true);
     try {
-      await updateEmployee(empId, { faceImage: capturedDataUrl });
-      const updatedUser = { ...user, faceImage: capturedDataUrl };
+      const payload: any = { faceImage: capturedDataUrl };
+      if (faceEmbedding && faceEmbedding.length > 0) {
+        payload.faceEmbedding = faceEmbedding;
+      }
+      await updateEmployee(empId, payload);
+      const updatedUser = { ...user, ...payload };
       setUser(updatedUser);
       localStorage.setItem('user', JSON.stringify(updatedUser));
       toast.success('✅ Face photo captured & enrolled successfully! Face ID is now Active.');

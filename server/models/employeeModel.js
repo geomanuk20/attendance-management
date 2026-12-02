@@ -95,6 +95,14 @@ const employeeSchema = mongoose.Schema({
         type: String,
         enum: ['Full-Time', 'Part-Time', 'Hybrid', 'Remote', 'Contract'],
         default: 'Full-Time',
+    },
+    workStartTime: {
+        type: String,
+        default: '',
+    },
+    workEndTime: {
+        type: String,
+        default: '',
     }
 }, {
     timestamps: true,

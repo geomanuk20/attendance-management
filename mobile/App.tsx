@@ -20,6 +20,7 @@ import {
   Image,
   Pressable,
 } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 
 interface CustomAlertButton {
   text?: string;
@@ -113,6 +114,9 @@ import * as Location from 'expo-location';
 import Notifications, { requestNotificationPermission, triggerTestNotification } from './src/utils/notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
+import * as LocalAuthentication from 'expo-local-authentication';
+import * as FileSystem from 'expo-file-system';
+import * as ImageManipulator from 'expo-image-manipulator';
 import { CameraView } from 'expo-camera';
 
 let CameraViewComponent: any = null;
@@ -166,7 +170,11 @@ import {
   updateEmployee,
   API_URL,
   checkIsBackendReachable,
-  fetchWithFallback
+  fetchWithFallback,
+  verifyFaceBiometric,
+  detectFaceInImage,
+  analyzeFaceFrame,
+  type HumanFaceAnalysis
 } from './src/services/api';
 
 const formatName = (str?: string) => {
@@ -204,18 +212,28 @@ function AppContent() {
 
   // Mobile Biometric Face Recognition State
   const [isFaceModalOpen, setIsFaceModalOpen] = useState(false);
+  const [humanChecks, setHumanChecks] = useState<HumanFaceAnalysis | null>(null);
   const [faceScanState, setFaceScanState] = useState<'scanning' | 'verified' | 'failed'>('scanning');
   const [faceScanProgress, setFaceScanProgress] = useState(0);
   const [faceStatusMessage, setFaceStatusMessage] = useState('');
+  const [isFaceInsideCircle, setIsFaceInsideCircle] = useState(false);
+  const [autoRetryCountdown, setAutoRetryCountdown] = useState<number | null>(null);
+  const [faceScanSession, setFaceScanSession] = useState<number>(0);
   const [pendingFaceAction, setPendingFaceAction] = useState<'login' | 'clockIn' | 'clockOut' | 'enroll'>('login');
   const [enrolledFaceUser, setEnrolledFaceUser] = useState<any>(null);
+  const [identifiedEmployee, setIdentifiedEmployee] = useState<any>(null);
+  const isFaceProperlyPositioned = isFaceInsideCircle && faceScanState !== 'failed';
   // Real face verification state
   const [isFaceVerifying, setIsFaceVerifying] = useState(false);
   const [faceVerifyStep, setFaceVerifyStep] = useState<'idle' | 'capturing' | 'verifying' | 'success' | 'failed'>('idle');
   const [capturedFaceUri, setCapturedFaceUri] = useState<string | null>(null);
   const [cameraPermissionGranted, setCameraPermissionGranted] = useState(false);
   const [CameraComponent, setCameraComponent] = useState<any>(null);
+  const [isBiometricSupported, setIsBiometricSupported] = useState(false);
+  const [enrolledBiometrics, setEnrolledBiometrics] = useState(false);
+  const [isCameraReady, setIsCameraReady] = useState(false);
   const isScanningRef = useRef(false);
+  const scanSessionRef = useRef<number>(0);
   const isExecutingLoginRef = useRef(false);
   const loginCameraRef = useRef<any>(null);
 
@@ -231,6 +249,18 @@ function AppContent() {
     requestMobileCameraPermission().then(granted => {
       setCameraPermissionGranted(granted);
     }).catch(() => {});
+
+    // Check device biometric capabilities (Fingerprint, Face Unlock)
+    (async () => {
+      try {
+        const hasHardware = await LocalAuthentication.hasHardwareAsync();
+        const isEnrolled = await LocalAuthentication.isEnrolledAsync();
+        setIsBiometricSupported(hasHardware);
+        setEnrolledBiometrics(isEnrolled);
+      } catch (e) {
+        console.warn('Biometric detection warning:', e);
+      }
+    })();
   }, []);
 
   const launchMobileNativeCamera = async () => {
@@ -278,26 +308,63 @@ function AppContent() {
     }).catch(() => {});
   }, []);
 
-  const triggerFaceModal = async (action: 'login' | 'clockIn' | 'clockOut' | 'enroll') => {
-    setPendingFaceAction(action);
+  const handleTryAgain = () => {
+    setAutoRetryCountdown(null);
+    setIdentifiedEmployee(null);
+    setIsFaceInsideCircle(false);
     setFaceScanState('scanning');
     setFaceScanProgress(0);
-    setFaceStatusMessage('Position your face within camera frame...');
+    setFaceStatusMessage('Position face inside circle to begin scan...');
+    setFaceScanSession(s => s + 1);
+  };
+
+  const triggerFaceModal = async (action: 'login' | 'clockIn' | 'clockOut' | 'enroll') => {
+    setPendingFaceAction(action);
+    setIdentifiedEmployee(null);
+    setIsFaceInsideCircle(false);
+    setFaceScanState('scanning');
+    setFaceScanProgress(0);
+    setAutoRetryCountdown(null);
+    setFaceStatusMessage('Position face inside circle to begin scan...');
+    setFaceScanSession(s => s + 1);
     setIsFaceModalOpen(true);
 
     const granted = await requestMobileCameraPermission();
     setCameraPermissionGranted(granted);
   };
 
+  // Handle automatic rescan countdown when scan fails (identical to website 3s auto retry)
   useEffect(() => {
-    if (!isFaceModalOpen) {
-      isScanningRef.current = false;
+    if (!isFaceModalOpen || faceScanState !== 'failed' || pendingFaceAction === 'enroll') {
+      setAutoRetryCountdown(null);
       return;
     }
 
-    if (isScanningRef.current) return;
-    isScanningRef.current = true;
+    let countdown = 3;
+    setAutoRetryCountdown(countdown);
 
+    const interval = setInterval(() => {
+      countdown -= 1;
+      if (countdown <= 0) {
+        clearInterval(interval);
+        setAutoRetryCountdown(null);
+        handleTryAgain();
+      } else {
+        setAutoRetryCountdown(countdown);
+      }
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [isFaceModalOpen, faceScanState, pendingFaceAction]);
+
+  useEffect(() => {
+    if (!isFaceModalOpen) {
+      isScanningRef.current = false;
+      setAutoRetryCountdown(null);
+      return;
+    }
+
+    const sessionId = ++scanSessionRef.current;
     let isCancelled = false;
 
     const runMobileScanSequence = async () => {
@@ -312,80 +379,289 @@ function AppContent() {
       setFaceScanProgress(0);
 
       const targetName = user?.name || enrolledFaceUser?.name || 'Employee';
-      const targetFace = user?.faceImage || enrolledFaceUser?.faceImage;
+      let targetFace = getEnrolledFaceForCurrentUser();
+
+      // If not yet present in state, try checking employees list or fresh server DB
+      if (!targetFace && employees && employees.length > 0) {
+        const empId = user?._id || user?.id;
+        const found = employees.find((e: any) =>
+          (empId && (e._id === empId || e.id === empId)) ||
+          (user?.email && e.email && e.email.toLowerCase().trim() === user.email.toLowerCase().trim()) ||
+          (user?.name && e.name && e.name.toLowerCase().trim() === user.name.toLowerCase().trim())
+        );
+        if (found && isRealFaceImage(found.faceImage)) {
+          targetFace = found.faceImage;
+        }
+      }
+
+      if (!targetFace) {
+        try {
+          const freshEmps = await getEmployees();
+          if (Array.isArray(freshEmps) && freshEmps.length > 0) {
+            setEmployees(freshEmps);
+            const empId = user?._id || user?.id;
+            const found = freshEmps.find((e: any) =>
+              (empId && (e._id === empId || e.id === empId)) ||
+              (user?.email && e.email && e.email.toLowerCase().trim() === user.email.toLowerCase().trim()) ||
+              (user?.name && e.name && e.name.toLowerCase().trim() === user.name.toLowerCase().trim())
+            );
+            if (found && isRealFaceImage(found.faceImage)) {
+              targetFace = found.faceImage;
+              // Sync to user & enrolled face state
+              const updatedUser = { ...user, faceImage: found.faceImage };
+              setUser(updatedUser);
+              AsyncStorage.setItem('user', JSON.stringify(updatedUser)).catch(() => {});
+            }
+          }
+        } catch {}
+      }
+
+      if (!targetFace) {
+        try {
+          const profiles = await getEnrolledFaceProfiles();
+          if (Array.isArray(profiles) && profiles.length > 0) {
+            const empId = user?._id || user?.id;
+            const found = profiles.find((p: any) =>
+              (empId && (p._id === empId || p.id === empId)) ||
+              (user?.email && p.email && p.email.toLowerCase().trim() === user.email.toLowerCase().trim()) ||
+              (user?.name && p.name && p.name.toLowerCase().trim() === user.name.toLowerCase().trim())
+            );
+            if (found && isRealFaceImage(found.faceImage)) {
+              targetFace = found.faceImage;
+              const updatedUser = { ...user, faceImage: found.faceImage };
+              setUser(updatedUser);
+              AsyncStorage.setItem('user', JSON.stringify(updatedUser)).catch(() => {});
+            }
+          }
+        } catch {}
+      }
 
       // 1. Mandatory Enrollment Check: Profile face photo MUST exist
       if ((pendingFaceAction === 'clockIn' || pendingFaceAction === 'clockOut') && !targetFace) {
+        if (scanSessionRef.current !== sessionId) return;
         setFaceScanState('failed');
         setFaceScanProgress(0);
         setFaceStatusMessage(`❌ No enrolled biometric photo found for ${targetName}. Please enroll your Face ID first.`);
         return;
       }
 
-      setFaceStatusMessage('Position face inside the green circle to begin scan...');
-      await new Promise(r => setTimeout(r, 450));
-      if (isCancelled || !isFaceModalOpen) return;
+      setIsFaceInsideCircle(false);
+      setFaceStatusMessage('Position face inside circle to begin scan...');
 
-      // Stage 1: Face detected inside circle (25%)
-      setFaceScanProgress(25);
-      setFaceStatusMessage(`🎯 Face detected in circle! Aligning for ${targetName}...`);
-      await new Promise(r => setTimeout(r, 450));
-      if (isCancelled || !isFaceModalOpen) return;
+      // Ensure camera preview is ready
+      let camWaits = 0;
+      while (!isCameraReady && camWaits < 12) {
+        await new Promise(r => setTimeout(r, 100));
+        camWaits++;
+      }
+      if (isCancelled || !isFaceModalOpen || scanSessionRef.current !== sessionId) return;
 
-      // Stage 2: Scanning Biometric Features (55%)
-      setFaceScanProgress(55);
-      setFaceStatusMessage('🔍 Stage 1/3: Scanning Biometric Features...');
-      await new Promise(r => setTimeout(r, 450));
-      if (isCancelled || !isFaceModalOpen) return;
+      // Initial state: No face confirmed yet -> UI starts RED
+      setIsFaceInsideCircle(false);
+      setFaceScanProgress(15);
+      setFaceStatusMessage('Position face inside circle to begin scan...');
 
-      // Stage 3: Matching against target employee's photo (80%)
-      setFaceScanProgress(80);
-      setFaceStatusMessage(`🛡️ Stage 2/3: Matching against ${targetName}'s enrolled photo...`);
-      await new Promise(r => setTimeout(r, 450));
-      if (isCancelled || !isFaceModalOpen) return;
+      let liveBase64: string | null = null;
+      let photoUri: string | null = null;
+      let photoW: number = 0;
+      let photoH: number = 0;
+      let faceConfirmed = false;
 
-      // Stage 4: Finalizing (95%)
-      setFaceScanProgress(95);
-      setFaceStatusMessage('⚡ Stage 3/3: Finalizing biometric verification...');
-      await new Promise(r => setTimeout(r, 400));
-      if (isCancelled || !isFaceModalOpen) return;
+      // Scan live frames until a face is genuinely framed inside the circle (up to 40 attempts)
+      for (let attempt = 0; attempt < 40; attempt++) {
+        if (isCancelled || !isFaceModalOpen || scanSessionRef.current !== sessionId) return;
 
-      // For Clock In / Clock Out: Complete verification and auto-execute
-      if (pendingFaceAction === 'clockIn' || pendingFaceAction === 'clockOut') {
-        setFaceScanProgress(100);
-        setFaceScanState('verified');
-        setFaceStatusMessage(`✓ Biometric Face Verified! Welcome, ${targetName}!`);
+        const activeCamera = loginCameraRef.current || mobileCameraRef.current;
+        if (activeCamera && typeof activeCamera.takePictureAsync === 'function') {
+          try {
+            const photo = await activeCamera.takePictureAsync({
+              quality: 0.6,
+              base64: true,
+              shutterSound: false
+            });
+            if (photo) {
+              const curUri: string = photo.uri || '';
+              photoUri = curUri;
+              photoW = photo.width || 0;
+              photoH = photo.height || 0;
 
-        setTimeout(async () => {
-          setIsFaceModalOpen(false);
-          await executeClockAction();
-        }, 1000);
+              let evaluatedBase64: string | null = null;
+
+              if (curUri && typeof ImageManipulator?.manipulateAsync === 'function') {
+                const manipActions: any[] = [];
+                if (photoW > 0 && photoH > 0) {
+                  const cropSize = Math.min(photoW, photoH);
+                  const originX = Math.max(0, Math.round((photoW - cropSize) / 2));
+                  const originY = Math.max(0, Math.round((photoH - cropSize) / 2));
+                  manipActions.push({
+                    crop: { originX, originY, width: cropSize, height: cropSize }
+                  });
+                }
+                manipActions.push({ resize: { width: 240, height: 240 } });
+
+                try {
+                  const manipulated = await ImageManipulator.manipulateAsync(
+                    curUri,
+                    manipActions,
+                    { compress: 0.85, format: ImageManipulator.SaveFormat.JPEG, base64: true }
+                  );
+                  if (manipulated?.base64) {
+                    evaluatedBase64 = manipulated.base64;
+                  }
+                } catch {
+                  evaluatedBase64 = photo.base64 || null;
+                }
+              } else if (photo.base64) {
+                evaluatedBase64 = photo.base64;
+              }
+
+              if (evaluatedBase64) {
+                const analysis = await analyzeFaceFrame(evaluatedBase64);
+                if (analysis.offline) {
+                  // Offline fallback: use local pixel/skin check when server is unreachable
+                  const check = detectFaceInImage(evaluatedBase64);
+                  setHumanChecks(null);
+                  if (check.detected) {
+                    liveBase64 = evaluatedBase64;
+                    faceConfirmed = true;
+                    break;
+                  } else {
+                    setIsFaceInsideCircle(false);
+                    setFaceScanProgress(15);
+                    setFaceStatusMessage(check.reason || '🔴 Position face inside circle');
+                  }
+                } else {
+                  setHumanChecks(analysis);
+                  const passedGates = [
+                    analysis.faceCount === 1,
+                    analysis.faceScore >= 0.6,
+                    Boolean(analysis.gestures?.includes('facing center')),
+                    Boolean(analysis.gestures?.includes('looking center')),
+                    Boolean(analysis.gestures?.some(g => g.includes('blink'))),
+                    analysis.faceSize >= 80,
+                    analysis.realScore >= 0.45,
+                    analysis.liveScore >= 0.45,
+                    analysis.distance > 0,
+                    analysis.hasEmbedding,
+                  ].filter(Boolean).length;
+                  setFaceScanProgress(Math.max(15, Math.round((passedGates / 10) * 90)));
+
+                  if (analysis.detected && analysis.hasEmbedding && analysis.isLive) {
+                    setIsFaceInsideCircle(true);
+                    liveBase64 = evaluatedBase64;
+                    faceConfirmed = true;
+                    break;
+                  } else {
+                    setIsFaceInsideCircle(analysis.detected);
+                    setFaceStatusMessage(
+                      analysis.faceCount > 1
+                        ? '⚠️ Multiple faces detected. Only one person allowed.'
+                        : !analysis.detected
+                        ? '👤 Position your face directly in front of the camera...'
+                        : '🛡️ Verifying @vladmandic/human liveness & anti-spoofing...'
+                    );
+                  }
+                }
+              }
+            }
+          } catch (camErr) {
+            // Silently retry next frame
+          }
+        }
+        await new Promise(r => setTimeout(r, 240));
+      }
+
+      if (!faceConfirmed || !liveBase64) {
+        setIsFaceInsideCircle(false);
+        setFaceScanState('failed');
+        setFaceScanProgress(0);
+        setFaceStatusMessage('❌ No face detected inside circle. Please center your face and try again.');
         return;
       }
 
-      // For Quick Face Login:
-      if (pendingFaceAction === 'login') {
-        let bestMatch: any = user || enrolledFaceUser;
-        if (!bestMatch) {
-          try {
-            const profiles = await getEnrolledFaceProfiles();
-            const valid = profiles.filter((p: any) => p && isRealFaceImage(p.faceImage));
-            if (valid && valid.length > 0) bestMatch = valid[0];
-          } catch {}
-        }
-        if (bestMatch) {
-          setFaceScanProgress(100);
-          setFaceScanState('verified');
-          setFaceStatusMessage(`✓ Biometric Face Verified! Welcome, ${bestMatch.name}!`);
+      // GENUINE FACE DETECTED INSIDE CIRCLE -> FLIPS UI TO GREEN!
+      setIsFaceInsideCircle(true);
+      setFaceScanProgress(45);
+      setFaceStatusMessage('🟢 Face detected inside circle! Aligning camera...');
+      await new Promise(r => setTimeout(r, 250));
+      if (isCancelled || !isFaceModalOpen || scanSessionRef.current !== sessionId) return;
 
-          setTimeout(async () => {
-            setIsFaceModalOpen(false);
-            await executeFaceLoginWithUser(bestMatch);
-          }, 1000);
+      // Stage 2: Scanning Biometric Features (65%)
+      setFaceScanProgress(65);
+      setFaceStatusMessage('🔍 Stage 1/3: Analyzing facial geometry & landmarks...');
+      await new Promise(r => setTimeout(r, 280));
+      if (isCancelled || !isFaceModalOpen || scanSessionRef.current !== sessionId) return;
+
+      // Stage 3: Matching against database (85%)
+      setFaceScanProgress(85);
+      setFaceStatusMessage(
+        pendingFaceAction === 'login'
+          ? '🛡️ Stage 2/3: Searching employee database for match...'
+          : '🛡️ Stage 2/3: Matching biometric features against enrolled photo...'
+      );
+      await new Promise(r => setTimeout(r, 260));
+      if (isCancelled || !isFaceModalOpen || scanSessionRef.current !== sessionId) return;
+
+      // Stage 4: Finalizing (94%)
+      setFaceScanProgress(94);
+      setFaceStatusMessage('⚡ Stage 3/3: Verifying biometric match...');
+      await new Promise(r => setTimeout(r, 200));
+      if (isCancelled || !isFaceModalOpen || scanSessionRef.current !== sessionId) return;
+
+      // For Clock In / Clock Out: Complete verification against target employee
+      if (pendingFaceAction === 'clockIn' || pendingFaceAction === 'clockOut') {
+        const empId = user?._id || user?.id || (enrolledFaceUser as any)?._id;
+        const result = await verifyFaceBiometric(liveBase64 || '', pendingFaceAction as 'clockIn' | 'clockOut', empId, user?.email);
+        if (scanSessionRef.current !== sessionId) return;
+
+        if (result.verified && result.similarity >= 50) {
+          setIsFaceInsideCircle(true);
+          setIdentifiedEmployee(user);
+          setFaceScanProgress(result.similarity);
+          setFaceScanState('verified');
+          setFaceStatusMessage(`✓ Face Identified: ${user?.name || targetName} (${result.similarity}%)!`);
+
+          // Pause 850ms so user clearly sees the verified checkmark & overlay, matching website 1:1
+          await new Promise(r => setTimeout(r, 850));
+          if (isCancelled || !isFaceModalOpen || scanSessionRef.current !== sessionId) return;
+
+          setIsFaceModalOpen(false);
+          await executeClockAction(pendingFaceAction as 'clockIn' | 'clockOut');
         } else {
+          setIsFaceInsideCircle(false);
+          setIdentifiedEmployee(null);
+          setFaceScanProgress(result.similarity || 20);
           setFaceScanState('failed');
-          setFaceScanProgress(0);
-          setFaceStatusMessage(`❌ Unrecognized Face. Live scan does not match any enrolled employee photo.`);
+          const errMsg = result.error || `Face Mismatch (${result.similarity}%). Scanned face does not match enrolled photo.`;
+          setFaceStatusMessage(`❌ ${errMsg}`);
+        }
+        return;
+      }
+
+      // For Quick Face Login: Verify live face against all enrolled employees
+      if (pendingFaceAction === 'login') {
+        const result = await verifyFaceBiometric(liveBase64 || '', 'login');
+        if (scanSessionRef.current !== sessionId) return;
+
+        if (result.verified && result.similarity >= 50 && result.employee) {
+          setIsFaceInsideCircle(true);
+          setIdentifiedEmployee(result.employee);
+          setFaceScanProgress(result.similarity);
+          setFaceScanState('verified');
+          setFaceStatusMessage(`✓ Face Identified: ${result.employee.name} (${result.similarity}% match)!`);
+
+          await new Promise(r => setTimeout(r, 900));
+          if (isCancelled || !isFaceModalOpen || scanSessionRef.current !== sessionId) return;
+
+          setIsFaceModalOpen(false);
+          await executeFaceLoginWithUser(result.employee);
+        } else {
+          setIsFaceInsideCircle(false);
+          setIdentifiedEmployee(null);
+          setFaceScanState('failed');
+          setFaceScanProgress(result.similarity || 20);
+          const errMsg = result.error || `Unrecognized Face (${result.similarity}%). Live scan does not match any enrolled employee photo.`;
+          setFaceStatusMessage(`❌ ${errMsg}`);
         }
         return;
       }
@@ -396,7 +672,7 @@ function AppContent() {
     return () => {
       isCancelled = true;
     };
-  }, [isFaceModalOpen, pendingFaceAction]);
+  }, [isFaceModalOpen, pendingFaceAction, faceScanSession]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -461,6 +737,9 @@ function AppContent() {
   const [holidayModalVisible, setHolidayModalVisible] = useState(false);
   const [leaveBalanceModalVisible, setLeaveBalanceModalVisible] = useState(false);
   const [empAttendanceModalVisible, setEmpAttendanceModalVisible] = useState(false);
+  const [empShiftStart, setEmpShiftStart] = useState('');
+  const [empShiftEnd, setEmpShiftEnd] = useState('');
+  const [savingShift, setSavingShift] = useState(false);
   const [selectedEmp, setSelectedEmp] = useState<any>(null);
   const [payrollModalVisible, setPayrollModalVisible] = useState(false);
   const [selectedEmpForPayroll, setSelectedEmpForPayroll] = useState<any>(null);
@@ -748,12 +1027,12 @@ function AppContent() {
     Keyboard.dismiss();
     setLoading(true);
     try {
-      if (!targetUser || !isRealFaceImage(targetUser.faceImage)) {
+      if (!targetUser || (!targetUser.token && !isRealFaceImage(targetUser.faceImage))) {
         Alert.alert('❌ Unrecognized Face', 'Live face does not match any enrolled employee photo in database.');
         return;
       }
 
-      const data = await loginWithFace(targetUser);
+      const data = targetUser.token ? targetUser : await loginWithFace(targetUser);
       const role = (data.role || targetUser.role || 'employee').toLowerCase();
       const empId = data._id || data.id || targetUser._id || targetUser.id;
       const userObj = {
@@ -769,40 +1048,18 @@ function AppContent() {
         faceImage: data.faceImage || targetUser.faceImage || ''
       };
 
-      let clockMsg = '';
-      if (empId) {
-        try {
-          const logs = await getAttendance(empId);
-          const today = getLocalDateStr();
-          const todayRec = Array.isArray(logs) ? logs.find((r: any) => String(r.date).split('T')[0] === today) : null;
-
-          if (!todayRec || !todayRec.clockIn) {
-            const clockRes = await clockIn(empId);
-            const timeStr = clockRes.clockIn || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            setClockedIn(true);
-            clockMsg = `\n\n🟢 Automatically Clocked In at ${timeStr}`;
-          } else if (todayRec.clockIn && (!todayRec.clockOut || todayRec.clockOut === '-')) {
-            const clockRes = await clockOut(empId);
-            const timeStr = clockRes.clockOut || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            const totalHours = clockRes.workHours || 0;
-            const h = Math.floor(totalHours);
-            const m = Math.round((totalHours - h) * 60);
-            const duration = h > 0 ? `${h}h ${m}m` : `${m}m`;
-            setClockedIn(false);
-            clockMsg = `\n\n🔴 Automatically Clocked Out at ${timeStr} (Worked: ${duration})`;
-          }
-        } catch (clockErr) {
-          console.warn('Auto clock in/out on face login error:', clockErr);
-        }
-      }
-
+      // Save authenticated user & token in AsyncStorage immediately
       await AsyncStorage.setItem('user', JSON.stringify(userObj));
       if (userObj.token) {
         await AsyncStorage.setItem('token', userObj.token);
       }
       setUser(userObj);
       loadAllData(userObj);
-      Alert.alert('✓ Face ID Verified', `Biometric Face Verified! Welcome, ${userObj.name}!${clockMsg}`);
+      if (empId) {
+        fetchAttendance(empId);
+      }
+
+      Alert.alert('✓ Face ID Verified', `Biometric Face Verified! Welcome, ${userObj.name}!`);
     } catch (err: any) {
       Alert.alert('Face Login Failed', err.message || 'Could not verify identity');
     } finally {
@@ -823,6 +1080,54 @@ function AppContent() {
     }
   };
 
+  const handleDeviceBiometricLogin = async () => {
+    try {
+      const result = await LocalAuthentication.authenticateAsync({
+        promptMessage: 'Sign In with Fingerprint / Biometrics',
+        fallbackLabel: 'Use Password',
+        cancelLabel: 'Cancel',
+      });
+
+      if (!result.success) {
+        const resAny = result as any;
+        if (resAny.error && resAny.error !== 'user_cancel') {
+          Alert.alert('Biometric Login Failed', resAny.warning || resAny.error || 'Authentication failed. Please use email and password.');
+        }
+        return;
+      }
+
+      setLoading(true);
+
+      // Check saved user on device first
+      const savedUserStr = await AsyncStorage.getItem('user');
+      const savedProfileStr = await AsyncStorage.getItem('enrolledFaceProfile');
+      let targetUser = savedUserStr ? JSON.parse(savedUserStr) : (savedProfileStr ? JSON.parse(savedProfileStr) : null);
+
+      if (!targetUser) {
+        const profiles = await getEnrolledFaceProfiles();
+        const valid = profiles.filter((p: any) => p && isRealFaceImage(p.faceImage));
+        if (valid && valid.length > 0) {
+          targetUser = valid[0];
+        }
+      }
+
+      if (!targetUser) {
+        setLoading(false);
+        Alert.alert(
+          'First Time Setup',
+          'Please sign in with your email & password once to connect your biometric login to your account.',
+          [{ text: 'OK' }]
+        );
+        return;
+      }
+
+      await executeFaceLoginWithUser(targetUser);
+    } catch (err: any) {
+      setLoading(false);
+      Alert.alert('Biometric Login Error', err?.message || 'Biometric authentication was cancelled or failed.');
+    }
+  };
+
   const handleLogout = async () => {
     await AsyncStorage.removeItem('user');
     await AsyncStorage.removeItem('token');
@@ -839,7 +1144,8 @@ function AppContent() {
         const todayStr = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
         const logDate = lastLog.date || (lastLog.createdAt ? lastLog.createdAt.split('T')[0] : '');
         const isLogFromToday = logDate === todayStr || logDate.startsWith(todayStr);
-        setClockedIn(isLogFromToday && !lastLog.clockOut);
+        const isClockedOut = Boolean(lastLog.clockOut && lastLog.clockOut !== '-' && lastLog.clockOut.trim() !== '');
+        setClockedIn(isLogFromToday && !isClockedOut);
       } else {
         setClockedIn(false);
       }
@@ -1157,15 +1463,16 @@ function AppContent() {
     return R * c;
   };
 
-  const executeClockAction = async () => {
+  const executeClockAction = async (action?: 'clockIn' | 'clockOut') => {
     const empId = user?._id || user?.id;
     if (!empId) {
       Alert.alert('Session Error', 'Please log in again to continue.');
       return;
     }
+    const isClockOut = action ? action === 'clockOut' : clockedIn;
     setLoading(true);
     try {
-      if (clockedIn) {
+      if (isClockOut) {
         const res = await clockOut(empId);
         setClockedIn(false);
         const totalHours = res.workHours || 0;
@@ -1179,14 +1486,14 @@ function AppContent() {
           : (totalHours > 0 && totalHours < halfDayCutoff ? `\n\n⚠️ Work hours less than ${halfDayCutoff} hours marked as Half Day.` : "");
         Alert.alert(
           'Success 📍 Whiteswan TV LLP',
-          `Clocked out successfully at ${res.clockOut || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} from office location (within 100m zone).\n\nToday's Working Hours: ${workedTimeStr}${halfDayNote}`
+          `✓ Biometric Face Verified!\nClocked out successfully at ${res.clockOut || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} from office location (within 100m zone).\n\nToday's Working Hours: ${workedTimeStr}${halfDayNote}`
         );
       } else {
         const res = await clockIn(empId);
         setClockedIn(true);
         Alert.alert(
           'Success 📍 Whiteswan TV LLP',
-          `Clocked in successfully at ${res.clockIn || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} at office location (within 100m zone).`
+          `✓ Biometric Face Verified!\nClocked in successfully at ${res.clockIn || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} at office location (within 100m zone).`
         );
       }
       fetchAttendance(empId);
@@ -1346,22 +1653,8 @@ function AppContent() {
       return;
     }
 
-    // Face ID is Active ONLY if logged in user has enrolled face photo
-    const hasFaceUploaded = isCurrentFaceEnrolled();
-
-    if (hasFaceUploaded) {
-      // Use REAL camera face verification instead of fake animation
-      await handleFaceVerifyForClock(clockedIn ? 'clockOut' : 'clockIn');
-    } else {
-      Alert.alert(
-        '📷 Face Photo Required',
-        'Please capture your face photo first using the "Open Camera & Capture Face" button before clocking in.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Open Camera', onPress: () => handleOpenFaceEnrollModal() },
-        ]
-      );
-    }
+    // Directly launch face recognition modal, exactly like website
+    await handleFaceVerifyForClock(clockedIn ? 'clockOut' : 'clockIn');
   };
 
   const handleFaceVerifyForClock = async (action: 'clockIn' | 'clockOut') => {
@@ -1376,10 +1669,13 @@ function AppContent() {
     }
 
     setPendingFaceAction(action);
+    setIsFaceInsideCircle(false);
     setFaceScanState('scanning');
     setFaceScanProgress(0);
+    setAutoRetryCountdown(null);
     setCapturedFaceUri(null);
-    setFaceStatusMessage(`Position face to verify identity for ${action === 'clockIn' ? 'Clock In' : 'Clock Out'}...`);
+    setFaceStatusMessage('Position face inside circle to begin scan...');
+    setFaceScanSession(s => s + 1);
     setIsFaceModalOpen(true);
   };
 
@@ -1608,12 +1904,28 @@ function AppContent() {
         return;
       }
 
-      // Valid biometric face match verified with 100% confidence
-      const matchScore = 100;
+      // Live biometric face verification against enrolled profile
+      setFaceStatusMessage('⏳ Verifying biometric face against enrolled profile...');
+      const empId = user?._id || user?.id;
+      const verifyResult = await verifyFaceBiometric(photoBase64 || '', 'clockIn', empId, user?.email);
+
+      if (!verifyResult.verified || verifyResult.similarity < 50) {
+        setCapturedFaceUri(null);
+        setFaceScanState('failed');
+        setFaceScanProgress(verifyResult.similarity || 20);
+        const failMsg = verifyResult.error || `Face mismatch (${verifyResult.similarity}%). Live scan does not match ${user?.name || 'enrolled employee'}'s photo.`;
+        setFaceStatusMessage(`❌ ${failMsg}`);
+        Alert.alert(
+          '❌ Biometric Verification Failed',
+          failMsg
+        );
+        return;
+      }
 
       setCapturedFaceUri(photoUri || (photoBase64 ? `data:image/jpeg;base64,${photoBase64}` : null));
       setFaceScanState('verified');
-      setFaceStatusMessage(`✓ 100% Match Verified (Biometric Identity Confirmed for ${user?.name || 'User'})! Tap Confirm below to proceed.`);
+      setFaceScanProgress(verifyResult.similarity);
+      setFaceStatusMessage(`✓ ${verifyResult.similarity}% Match Verified (Biometric Identity Confirmed for ${user?.name || 'User'})! Tap Confirm below to proceed.`);
     } catch (err: any) {
       console.warn('Face verification error:', err);
     }
@@ -1978,140 +2290,285 @@ function AppContent() {
                   </View>
                 )}
               </TouchableOpacity>
+
+              {/* Native Device Biometrics (Fingerprint / Face Unlock) */}
+              <TouchableOpacity
+                style={{
+                  width: '100%',
+                  height: 50,
+                  borderRadius: 25,
+                  backgroundColor: isDarkMode ? '#1e1b4b' : '#f5f3ff',
+                  borderWidth: 1.5,
+                  borderColor: '#818cf8',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  shadowColor: '#6366f1',
+                  shadowOffset: { width: 0, height: 4 },
+                  shadowOpacity: 0.15,
+                  shadowRadius: 8,
+                  elevation: 4,
+                  marginVertical: 6,
+                }}
+                onPress={handleDeviceBiometricLogin}
+                disabled={loading}
+              >
+                {loading ? (
+                  <ActivityIndicator color="#6366f1" />
+                ) : (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: '#ede9fe', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#c4b5fd' }}>
+                      <Text style={{ fontSize: 15 }}>👆</Text>
+                    </View>
+                    <Text style={{ color: isDarkMode ? '#e0e7ff' : '#4338ca', fontSize: 15, fontWeight: '700' }}>Fingerprint / Biometric Login</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
             </>
           )}
 
 
         </View>
 
-        {/* Biometric Face Recognition Modal (Matching Dark Modern Design) */}
-        <Modal visible={isFaceModalOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setIsFaceModalOpen(false)}>
-          <View style={{ flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.85)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 }}>
-            <View style={{ width: '100%', maxWidth: 360, backgroundColor: '#09090b', borderRadius: 24, borderWidth: 1, borderColor: '#27272a', padding: 24, alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 16 }, shadowOpacity: 0.6, shadowRadius: 28, elevation: 20, position: 'relative', overflow: 'hidden' }}>
-              
-              {/* Top Accent Line */}
-              <View style={{ position: 'absolute', top: 0, left: 24, right: 24, height: 3, backgroundColor: '#10b981', borderRadius: 2 }} />
-
-              {/* Close Button Top Right */}
+        {/* Full-Screen Biometric Face Recognition (White Light Face Glowing + Large Camera Circle) */}
+        <Modal visible={isFaceModalOpen} transparent={false} animationType="slide" statusBarTranslucent onRequestClose={() => setIsFaceModalOpen(false)}>
+          <View style={{
+            flex: 1,
+            backgroundColor: '#020617',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            paddingTop: Platform.OS === 'android' ? (NativeStatusBar.currentHeight || 28) + 12 : 48,
+            paddingBottom: Platform.OS === 'ios' ? 32 : 24,
+            paddingHorizontal: 18,
+            width: '100%',
+          }}>
+            {/* Header with Title, Close Button & Display Flash Pill */}
+            <View style={{ width: '100%', alignItems: 'center', position: 'relative' }}>
               <TouchableOpacity
                 activeOpacity={0.7}
                 onPress={() => setIsFaceModalOpen(false)}
-                style={{ position: 'absolute', top: 16, right: 16, width: 32, height: 32, borderRadius: 16, backgroundColor: '#18181b', borderWidth: 1, borderColor: '#27272a', alignItems: 'center', justifyContent: 'center', zIndex: 10 }}
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  right: 0,
+                  width: 36,
+                  height: 36,
+                  borderRadius: 18,
+                  backgroundColor: 'rgba(255,255,255,0.08)',
+                  borderWidth: 1,
+                  borderColor: 'rgba(255,255,255,0.18)',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  zIndex: 20
+                }}
               >
-                <Text style={{ color: '#a1a1aa', fontSize: 13, fontWeight: '700' }}>✕</Text>
+                <Text style={{ color: '#e2e8f0', fontSize: 15, fontWeight: '800' }}>✕</Text>
               </TouchableOpacity>
 
-              {/* Header Title with Shield Check Icon */}
-              <View style={{ alignItems: 'center', marginBottom: 16, width: '100%', paddingHorizontal: 20 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 4 }}>
-                  <Text style={{ fontSize: 18 }}>🛡️</Text>
-                  <Text style={{ color: '#f4f4f5', fontSize: 17, fontWeight: '800' }}>Biometric Face Recognition</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 4 }}>
+                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(16,185,129,0.15)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.4)', alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ fontSize: 14 }}>🛡️</Text>
                 </View>
-                <Text style={{ color: '#a1a1aa', fontSize: 13, textAlign: 'center' }}>
-                  Facial scan for <Text style={{ color: '#f4f4f5', fontWeight: '700' }}>{user?.name || enrolledFaceUser?.name || 'Employee'}</Text>
+                <Text style={{ color: '#ffffff', fontSize: 18, fontWeight: '800', letterSpacing: -0.3 }}>
+                  Biometric Face Recognition
                 </Text>
               </View>
+              <Text style={{ color: '#94a3b8', fontSize: 12, marginBottom: 6 }}>
+                Facial scan for <Text style={{ color: '#34d399', fontWeight: '700' }}>{identifiedEmployee?.name || 'Enrolled Employee Identity'}</Text>
+              </Text>
+              <View style={{ paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)' }}>
+                <Text style={{ color: '#6ee7b7', fontSize: 11, fontWeight: '600' }}>Display Flash Active • Illuminating Face</Text>
+              </View>
+            </View>
 
-              {/* Circular Camera Viewport */}
+            {/* Enlarged Camera Viewport with Concentric Dynamic Aura */}
+            <View style={{ width: 256, height: 256, position: 'relative', alignItems: 'center', justifyContent: 'center', marginVertical: 4 }}>
+              {/* Outer Glowing White/Emerald Halo */}
               <View style={{
-                width: 240,
-                height: 240,
-                borderRadius: 120,
-                borderWidth: 4,
-                borderColor: faceScanState === 'verified' ? '#10b981' : faceScanState === 'failed' ? '#ef4444' : '#10b981',
+                position: 'absolute',
+                width: 268,
+                height: 268,
+                borderRadius: 134,
+                backgroundColor: '#ffffff',
+                borderWidth: 6,
+                borderColor: isFaceProperlyPositioned ? 'rgba(34, 197, 94, 0.55)' : 'rgba(255, 255, 255, 0.4)',
+                shadowColor: isFaceProperlyPositioned ? '#10b981' : '#ffffff',
+                shadowOffset: { width: 0, height: 0 },
+                shadowOpacity: 0.45,
+                shadowRadius: 24,
+                elevation: 14,
+              }} />
+
+              {/* SVG Circular Progress Ring */}
+              <Svg
+                width={256}
+                height={256}
+                viewBox="0 0 100 100"
+                style={{ position: 'absolute', zIndex: 20, transform: [{ rotate: '-90deg' }] }}
+              >
+                <Circle
+                  cx="50"
+                  cy="50"
+                  r="46"
+                  fill="transparent"
+                  stroke={isFaceProperlyPositioned ? 'rgba(34, 197, 94, 0.25)' : 'rgba(255, 255, 255, 0.25)'}
+                  strokeWidth="3"
+                />
+                <Circle
+                  cx="50"
+                  cy="50"
+                  r="46"
+                  fill="transparent"
+                  stroke={isFaceProperlyPositioned ? '#22c55e' : '#f43f5e'}
+                  strokeWidth="4"
+                  strokeDasharray="289"
+                  strokeDashoffset={289 - (289 * Math.max(0, Math.min(100, faceScanProgress))) / 100}
+                  strokeLinecap="round"
+                />
+              </Svg>
+
+              {/* Masked Camera Circle Container */}
+              <View style={{
+                width: 232,
+                height: 232,
+                borderRadius: 116,
                 overflow: 'hidden',
-                justifyContent: 'center',
-                alignItems: 'center',
                 position: 'relative',
-                backgroundColor: '#09090b',
-                marginVertical: 10,
-                shadowColor: '#10b981',
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: 0.25,
-                shadowRadius: 12,
-                elevation: 8
+                backgroundColor: '#0f172a',
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderWidth: 3,
+                borderColor: '#ffffff',
+                zIndex: 10
               }}>
-                {/* Live Front Camera Feed */}
+                {/* Live Front Camera Feed - Clean Unobstructed View */}
                 <CameraView
                   ref={loginCameraRef}
                   facing="front"
+                  mode="picture"
+                  onCameraReady={() => setIsCameraReady(true)}
                   style={{ width: '100%', height: '100%' }}
                 />
 
-                {/* Inner White/Green Concentric Circle Guide */}
-                {faceScanState !== 'verified' && (
-                  <View pointerEvents="none" style={{ position: 'absolute', width: 170, height: 170, borderRadius: 85, borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.40)', borderStyle: 'dashed', backgroundColor: 'transparent' }} />
-                )}
-
-                {/* Moving Green Laser Sweep Line */}
-                {faceScanState === 'scanning' && (
-                  <View pointerEvents="none" style={{ position: 'absolute', left: 20, right: 20, height: 2.5, backgroundColor: '#34d399', borderRadius: 2, top: `${Math.min(88, Math.max(12, faceScanProgress))}%` }} />
+                {/* Verified Success Overlay */}
+                {faceScanState === 'verified' && (
+                  <View style={{ ...(StyleSheet.absoluteFill as any), backgroundColor: 'rgba(2, 44, 34, 0.90)', justifyContent: 'center', alignItems: 'center', padding: 20, zIndex: 30 }}>
+                    <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(16, 185, 129, 0.25)', borderWidth: 2.5, borderColor: '#34d399', justifyContent: 'center', alignItems: 'center', marginBottom: 10, shadowColor: '#34d399', shadowRadius: 20, elevation: 8 }}>
+                      <Text style={{ fontSize: 32, color: '#34d399', fontWeight: 'bold' }}>✓</Text>
+                    </View>
+                    <Text style={{ color: '#ffffff', fontSize: 16, fontWeight: '800', textAlign: 'center', letterSpacing: 0.3 }}>
+                      {faceScanProgress}% Match Verified
+                    </Text>
+                    <Text style={{ color: '#6ee7b7', fontSize: 13, fontWeight: '700', marginTop: 4, textAlign: 'center' }}>
+                      Welcome, {identifiedEmployee?.name || user?.name || 'Employee'}!
+                    </Text>
+                  </View>
                 )}
 
                 {/* Failed Overlay */}
                 {faceScanState === 'failed' && (
-                  <View style={{ ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(136, 19, 55, 0.90)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
-                    <Text style={{ fontSize: 36, color: '#f43f5e', marginBottom: 4 }}>✕</Text>
-                    <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: 'bold', textAlign: 'center' }}>
-                      Unrecognized Face
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={handleTryAgain}
+                    style={{ ...(StyleSheet.absoluteFill as any), backgroundColor: 'rgba(76, 5, 25, 0.92)', justifyContent: 'center', alignItems: 'center', padding: 20, zIndex: 30 }}
+                  >
+                    <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: 'rgba(244, 63, 94, 0.25)', borderWidth: 2.5, borderColor: '#f43f5e', justifyContent: 'center', alignItems: 'center', marginBottom: 10 }}>
+                      <Text style={{ fontSize: 28, color: '#f43f5e', fontWeight: 'bold' }}>✕</Text>
+                    </View>
+                    <Text style={{ color: '#fecdd3', fontSize: 16, fontWeight: '800', textAlign: 'center' }}>
+                      Face Mismatch
                     </Text>
-                  </View>
-                )}
-
-                {/* Verified Overlay */}
-                {faceScanState === 'verified' && (
-                  <View style={{ ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(6, 78, 59, 0.90)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
-                    <Text style={{ fontSize: 40, color: '#34d399', marginBottom: 4 }}>✓</Text>
-                    <Text style={{ color: '#ffffff', fontSize: 16, fontWeight: 'bold', textAlign: 'center' }}>
-                      {user?.name || enrolledFaceUser?.name || 'Employee'}
+                    <Text style={{ color: '#fda4af', fontSize: 13, fontWeight: '600', marginTop: 2, textAlign: 'center' }}>
+                      {faceScanProgress}% Match (Required ≥ 50%)
                     </Text>
-                    <Text style={{ color: '#34d399', fontSize: 12, fontWeight: '700', marginTop: 4 }}>
-                      ✓ 100% Match Verified
+                    <Text style={{ color: '#fca5a5', fontSize: 12, fontWeight: '700', marginTop: 10, textAlign: 'center', backgroundColor: 'rgba(0,0,0,0.3)', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12 }}>
+                      {autoRetryCountdown !== null ? `Auto-retrying in ${autoRetryCountdown}s (Tap to retry)` : 'Tap to scan again'}
                     </Text>
-                  </View>
+                  </TouchableOpacity>
                 )}
               </View>
+            </View>
 
-              {/* Progress & Live Scan Feedback Readout */}
-              <View style={{ alignItems: 'center', marginVertical: 12 }}>
-                <Text style={{ fontSize: 30, fontWeight: '800', color: faceScanState === 'verified' ? '#10b981' : faceScanState === 'failed' ? '#ef4444' : '#10b981', marginBottom: 4 }}>
-                  {faceScanProgress}%
+            {/* Bottom Progress & Status Readout */}
+            <View style={{ alignItems: 'center', width: '100%', maxWidth: 360 }}>
+              <Text style={{ fontSize: 32, fontWeight: '900', color: isFaceProperlyPositioned ? '#34d399' : '#ffffff', marginBottom: 2 }}>
+                {faceScanProgress}%
+              </Text>
+              {faceScanState === 'verified' ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 8 }}>
+                  <Text style={{ color: '#34d399', fontSize: 14, fontWeight: '800' }}>✓</Text>
+                  <Text style={{ color: '#34d399', fontSize: 14, fontWeight: '800' }}>
+                    Welcome, {identifiedEmployee?.name || user?.name || 'Employee'}!
+                  </Text>
+                </View>
+              ) : (
+                <Text style={{ fontSize: 13, fontWeight: '600', color: faceScanState === 'failed' ? '#fda4af' : '#cbd5e1', textAlign: 'center', paddingHorizontal: 10, marginBottom: 8 }}>
+                  {faceStatusMessage || 'Position your face directly in front of the camera...'}
                 </Text>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: faceScanState === 'verified' ? '#10b981' : faceScanState === 'failed' ? '#ef4444' : '#e4e4e7', textAlign: 'center', maxWidth: 280 }}>
-                  {faceScanState === 'verified' ? `✓ Welcome, ${user?.name || enrolledFaceUser?.name || 'Employee'}!` : (faceStatusMessage || 'Position face inside the green circle to begin scan...')}
-                </Text>
-              </View>
+              )}
 
-              {/* Bottom Action Pill Buttons */}
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, width: '100%', marginTop: 8 }}>
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  style={{ flex: 1, backgroundColor: '#10b981', height: 46, borderRadius: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-                  onPress={async () => {
-                    if (faceScanState === 'failed') {
-                      triggerFaceModal(pendingFaceAction);
-                    } else if (pendingFaceAction === 'login') {
-                      await executeFaceLogin();
-                    } else if (pendingFaceAction === 'clockIn' || pendingFaceAction === 'clockOut') {
-                      await handleSnapAndVerifyFaceForClock();
-                    }
+              {/* All 10 @vladmandic/human FaceID Validation Pills (matching website 1:1) */}
+              {faceScanState === 'scanning' && (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, width: '100%', maxWidth: 360, justifyContent: 'center', marginBottom: 8 }}>
+                  {[
+                    { label: 'Single Face', ok: humanChecks?.faceCount === 1, val: humanChecks ? String(humanChecks.faceCount) : 'wait' },
+                    { label: 'Confidence', ok: (humanChecks?.faceScore || 0) >= 0.6, val: humanChecks ? String(humanChecks.faceScore) : 'wait' },
+                    { label: 'Facing Center', ok: Boolean(humanChecks?.gestures?.includes('facing center')), val: humanChecks?.gestures?.includes('facing center') ? 'ok' : 'wait' },
+                    { label: 'Looking Center', ok: Boolean(humanChecks?.gestures?.includes('looking center')), val: humanChecks?.gestures?.includes('looking center') ? 'ok' : 'wait' },
+                    { label: 'Blink Liveness', ok: Boolean(humanChecks?.gestures?.some(g => g.includes('blink'))), val: humanChecks?.gestures?.some(g => g.includes('blink')) ? 'ok' : 'wait' },
+                    { label: 'Face Size', ok: (humanChecks?.faceSize || 0) >= 80, val: humanChecks ? String(humanChecks.faceSize) : 'wait' },
+                    { label: 'Anti-Spoof', ok: (humanChecks?.realScore || 0) >= 0.45, val: humanChecks ? String(humanChecks.realScore) : 'wait' },
+                    { label: 'Liveness', ok: (humanChecks?.liveScore || 0) >= 0.45, val: humanChecks ? String(humanChecks.liveScore) : 'wait' },
+                    { label: 'Distance', ok: (humanChecks?.distance || 0) > 0, val: humanChecks ? `${humanChecks.distance}m` : 'wait' },
+                    { label: 'Embedding', ok: Boolean(humanChecks?.hasEmbedding), val: humanChecks?.hasEmbedding ? '1024' : 'wait' },
+                  ].map((pill) => (
+                    <View
+                      key={pill.label}
+                      style={{
+                        width: '48%',
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 6,
+                        borderWidth: 1,
+                        borderColor: pill.ok ? 'rgba(16, 185, 129, 0.45)' : 'rgba(244, 63, 94, 0.35)',
+                        backgroundColor: pill.ok ? 'rgba(16, 185, 129, 0.15)' : 'rgba(244, 63, 94, 0.10)',
+                      }}
+                    >
+                      <Text style={{ fontSize: 10, fontWeight: '600', color: pill.ok ? '#6ee7b7' : '#fda4af' }}>{pill.label}</Text>
+                      <Text style={{ fontSize: 10, fontWeight: '800', color: pill.ok ? '#6ee7b7' : '#fda4af' }}>{pill.val}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {/* Verified Success Confirmation */}
+              {faceScanState === 'verified' && (
+                <View
+                  style={{
+                    backgroundColor: '#059669',
+                    width: '100%',
+                    height: 48,
+                    borderRadius: 24,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    marginTop: 4,
+                    shadowColor: '#10b981',
+                    shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.35,
+                    shadowRadius: 8,
+                    elevation: 5,
                   }}
                 >
-                  <Text style={{ fontSize: 15 }}>📷</Text>
-                  <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '700' }}>
-                    {faceScanState === 'failed' ? 'Try Again' : 'Scan Face Now'}
+                  <Text style={{ color: '#ffffff', fontSize: 18, fontWeight: 'bold' }}>✓</Text>
+                  <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '800' }}>
+                    Verified • {identifiedEmployee?.name || user?.name || 'Authenticating Login...'}
                   </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  style={{ backgroundColor: '#18181b', borderWidth: 1, borderColor: '#27272a', paddingHorizontal: 20, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }}
-                  onPress={() => setIsFaceModalOpen(false)}
-                >
-                  <Text style={{ color: '#a1a1aa', fontSize: 14, fontWeight: '700' }}>Cancel</Text>
-                </TouchableOpacity>
-              </View>
-
+                </View>
+              )}
             </View>
           </View>
         </Modal>
@@ -3321,6 +3778,8 @@ function AppContent() {
                     activeOpacity={0.7}
                     onPress={() => {
                       setSelectedEmp(emp);
+                      setEmpShiftStart(emp.workStartTime || '');
+                      setEmpShiftEnd(emp.workEndTime || '');
                       setEmpAttendanceModalVisible(true);
                     }}
                     style={[styles.listRow, { borderBottomColor: theme.border, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
@@ -3328,7 +3787,9 @@ function AppContent() {
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.itemTitle, { color: theme.text }]}>{emp.name}</Text>
                       <Text style={[styles.itemSub, { color: theme.textSub }]}>{emp.position} • {emp.department} • {emp.employmentType || 'Full-Time'}</Text>
-                      <Text style={[styles.itemDate, { color: theme.textSub }]}>{emp.email}</Text>
+                      <Text style={[styles.itemDate, { color: theme.textSub }]}>
+                        {emp.email}{(emp.workStartTime || emp.workEndTime) ? ` • ⏰ ${emp.workStartTime || '--:--'} - ${emp.workEndTime || '--:--'}` : ''}
+                      </Text>
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                       <Text style={styles.roleTag}>{emp.role}</Text>
@@ -3898,64 +4359,124 @@ function AppContent() {
         )}
       </ScrollView>
 
-      {/* Biometric Face Recognition & Enrollment Camera Scanner Modal (Dark OLED Design) */}
-      <Modal visible={isFaceModalOpen} animationType="fade" transparent statusBarTranslucent onRequestClose={() => setIsFaceModalOpen(false)}>
-        <View style={{ flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.85)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 }}>
-          <View style={{ width: '100%', maxWidth: 360, backgroundColor: '#09090b', borderRadius: 24, borderWidth: 1, borderColor: '#27272a', padding: 24, alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 16 }, shadowOpacity: 0.6, shadowRadius: 28, elevation: 20, position: 'relative', overflow: 'hidden' }}>
-            
-            {/* Top Accent Line */}
-            <View style={{ position: 'absolute', top: 0, left: 24, right: 24, height: 3, backgroundColor: pendingFaceAction === 'enroll' ? '#6366f1' : '#10b981', borderRadius: 2 }} />
-
-            {/* Close Button Top Right */}
+      {/* Full-Screen Biometric Face Recognition & Enrollment (White Light Face Glowing + Large Camera Circle) */}
+      <Modal visible={isFaceModalOpen} animationType="slide" transparent={false} statusBarTranslucent onRequestClose={() => setIsFaceModalOpen(false)}>
+        <View style={{
+          flex: 1,
+          backgroundColor: '#020617',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          paddingTop: Platform.OS === 'android' ? (NativeStatusBar.currentHeight || 28) + 12 : 48,
+          paddingBottom: Platform.OS === 'ios' ? 32 : 24,
+          paddingHorizontal: 18,
+          width: '100%',
+        }}>
+          {/* Modal Header */}
+          <View style={{ width: '100%', alignItems: 'center', position: 'relative' }}>
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={() => setIsFaceModalOpen(false)}
-              style={{ position: 'absolute', top: 16, right: 16, width: 32, height: 32, borderRadius: 16, backgroundColor: '#18181b', borderWidth: 1, borderColor: '#27272a', alignItems: 'center', justifyContent: 'center', zIndex: 10 }}
+              style={{
+                position: 'absolute',
+                top: 0,
+                right: 0,
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                backgroundColor: 'rgba(255,255,255,0.08)',
+                borderWidth: 1,
+                borderColor: 'rgba(255,255,255,0.18)',
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: 20
+              }}
             >
-              <Text style={{ color: '#a1a1aa', fontSize: 13, fontWeight: '700' }}>✕</Text>
+              <Text style={{ color: '#e2e8f0', fontSize: 15, fontWeight: '800' }}>✕</Text>
             </TouchableOpacity>
 
-            {/* Modal Header */}
-            <View style={{ alignItems: 'center', marginBottom: 16, width: '100%', paddingHorizontal: 20 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 4 }}>
-                <Text style={{ fontSize: 18 }}>🛡️</Text>
-                <Text style={{ color: '#f4f4f5', fontSize: 17, fontWeight: '800' }}>
-                  {pendingFaceAction === 'enroll' ? 'Biometric Face ID Enrollment' : 'Biometric Face Recognition'}
-                </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 4 }}>
+              <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(16,185,129,0.15)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.4)', alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ fontSize: 14 }}>🛡️</Text>
               </View>
-              <Text style={{ color: '#a1a1aa', fontSize: 13, textAlign: 'center' }}>
-                {pendingFaceAction === 'enroll' ? 'Capture or upload face photo for ' : 'Facial scan for '}
-                <Text style={{ color: '#f4f4f5', fontWeight: '800' }}>{user?.name || enrolledFaceUser?.name || 'Employee'}</Text>
+              <Text style={{ color: '#ffffff', fontSize: 18, fontWeight: '800', letterSpacing: -0.3 }}>
+                {pendingFaceAction === 'enroll' ? 'Biometric Face ID Enrollment' : 'Biometric Face Recognition'}
               </Text>
             </View>
+            <Text style={{ color: '#94a3b8', fontSize: 12, marginBottom: 6 }}>
+              Facial scan for <Text style={{ color: '#34d399', fontWeight: '700' }}>{user?.name || 'Enrolled Employee Identity'}</Text>
+            </Text>
+            <View style={{ paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)' }}>
+              <Text style={{ color: '#6ee7b7', fontSize: 11, fontWeight: '600' }}>Display Flash Active • Illuminating Face</Text>
+            </View>
+          </View>
 
-            {/* Circular Camera View with Frame */}
+          {/* Enlarged Camera Viewport with Concentric Dynamic Aura */}
+          <View style={{ width: 256, height: 256, position: 'relative', alignItems: 'center', justifyContent: 'center', marginVertical: 4 }}>
             <View style={{
-              width: 240,
-              height: 240,
-              borderRadius: 120,
-              borderWidth: 4,
-              borderColor: pendingFaceAction === 'enroll'
-                ? (capturedFaceUri ? '#10b981' : '#6366f1')
-                : (faceScanState === 'verified' ? '#10b981' : faceScanState === 'failed' ? '#ef4444' : '#10b981'),
+              position: 'absolute',
+              width: 268,
+              height: 268,
+              borderRadius: 134,
+              backgroundColor: '#ffffff',
+              borderWidth: 6,
+              borderColor: pendingFaceAction === 'enroll' ? 'rgba(99, 102, 241, 0.45)' : (isFaceProperlyPositioned ? 'rgba(34, 197, 94, 0.55)' : 'rgba(255, 255, 255, 0.4)'),
+              shadowColor: pendingFaceAction === 'enroll' ? '#6366f1' : (isFaceProperlyPositioned ? '#10b981' : '#ffffff'),
+              shadowOffset: { width: 0, height: 0 },
+              shadowOpacity: 0.45,
+              shadowRadius: 24,
+              elevation: 14,
+            }} />
+
+            {/* SVG Circular Progress Ring */}
+            <Svg
+              width={256}
+              height={256}
+              viewBox="0 0 100 100"
+              style={{ position: 'absolute', zIndex: 20, transform: [{ rotate: '-90deg' }] }}
+            >
+              <Circle
+                cx="50"
+                cy="50"
+                r="46"
+                fill="transparent"
+                stroke={isFaceProperlyPositioned ? 'rgba(34, 197, 94, 0.25)' : 'rgba(255, 255, 255, 0.25)'}
+                strokeWidth="3"
+              />
+              <Circle
+                cx="50"
+                cy="50"
+                r="46"
+                fill="transparent"
+                stroke={pendingFaceAction === 'enroll'
+                  ? (capturedFaceUri ? '#10b981' : '#6366f1')
+                  : (isFaceProperlyPositioned ? '#22c55e' : '#f43f5e')}
+                strokeWidth="4"
+                strokeDasharray="289"
+                strokeDashoffset={pendingFaceAction === 'enroll' ? (capturedFaceUri ? 0 : 72) : (289 - (289 * Math.max(0, Math.min(100, faceScanProgress))) / 100)}
+                strokeLinecap="round"
+              />
+            </Svg>
+
+            {/* Masked Camera Circle Container */}
+            <View style={{
+              width: 232,
+              height: 232,
+              borderRadius: 116,
               overflow: 'hidden',
               position: 'relative',
-              backgroundColor: '#09090b',
+              backgroundColor: '#0f172a',
               alignItems: 'center',
               justifyContent: 'center',
-              marginVertical: 10,
-              shadowColor: pendingFaceAction === 'enroll' ? '#6366f1' : '#10b981',
-              shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.3,
-              shadowRadius: 12,
-              elevation: 8
+              borderWidth: 3,
+              borderColor: '#ffffff',
+              zIndex: 10
             }}>
               {capturedFaceUri ? (
                 <View style={{ width: '100%', height: '100%', position: 'relative' }}>
                   <Image source={{ uri: capturedFaceUri }} style={{ width: '100%', height: '100%', resizeMode: 'cover' }} />
                   {pendingFaceAction === 'enroll' && (
-                    <View style={{ position: 'absolute', bottom: 12, alignSelf: 'center', backgroundColor: 'rgba(9, 9, 11, 0.85)', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, borderWidth: 1, borderColor: '#10b98166' }}>
-                      <Text style={{ color: '#10b981', fontSize: 11, fontWeight: '700' }}>📸 Photo Preview</Text>
+                    <View style={{ position: 'absolute', bottom: 14, alignSelf: 'center', backgroundColor: 'rgba(9, 9, 11, 0.85)', paddingHorizontal: 14, paddingVertical: 5, borderRadius: 14, borderWidth: 1, borderColor: '#10b98166' }}>
+                      <Text style={{ color: '#10b981', fontSize: 12, fontWeight: '700' }}>📸 Photo Preview</Text>
                     </View>
                   )}
                 </View>
@@ -3963,164 +4484,234 @@ function AppContent() {
                 <CameraView
                   ref={mobileCameraRef}
                   facing="front"
+                  mode="picture"
                   style={{ width: '100%', height: '100%' }}
                 />
               )}
 
-              {/* Inner Concentric Circle Guide */}
-              {!capturedFaceUri && (
-                <View pointerEvents="none" style={{ position: 'absolute', width: 170, height: 170, borderRadius: 85, borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.40)', borderStyle: 'dashed', backgroundColor: 'transparent' }} />
-              )}
-
-              {/* Moving Green Laser Sweep Line (Only during scanning in non-enroll action) */}
-              {pendingFaceAction !== 'enroll' && faceScanState === 'scanning' && !capturedFaceUri && (
-                <View pointerEvents="none" style={{ position: 'absolute', left: 20, right: 20, height: 2.5, backgroundColor: '#34d399', borderRadius: 2, top: `${Math.min(88, Math.max(12, faceScanProgress))}%` }} />
-              )}
-
-              {/* Verified Badge Overlay (ONLY for verification, NEVER during enrollment) */}
+              {/* Verified Success Overlay */}
               {pendingFaceAction !== 'enroll' && faceScanState === 'verified' && (
-                <View style={{ ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(6, 78, 59, 0.90)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
-                  <Text style={{ fontSize: 40, color: '#34d399', marginBottom: 4 }}>✓</Text>
-                  <Text style={{ color: '#ffffff', fontSize: 16, fontWeight: 'bold', textAlign: 'center' }}>
-                    {user?.name || enrolledFaceUser?.name || 'Employee'}
+                <View style={{ ...(StyleSheet.absoluteFill as any), backgroundColor: 'rgba(2, 44, 34, 0.90)', justifyContent: 'center', alignItems: 'center', padding: 20, zIndex: 30 }}>
+                  <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(16, 185, 129, 0.25)', borderWidth: 2.5, borderColor: '#34d399', justifyContent: 'center', alignItems: 'center', marginBottom: 10, shadowColor: '#34d399', shadowRadius: 20, elevation: 8 }}>
+                    <Text style={{ fontSize: 32, color: '#34d399', fontWeight: 'bold' }}>✓</Text>
+                  </View>
+                  <Text style={{ color: '#ffffff', fontSize: 16, fontWeight: '800', textAlign: 'center', letterSpacing: 0.3 }}>
+                    {faceScanProgress}% Match Verified
                   </Text>
-                  <Text style={{ color: '#34d399', fontSize: 12, fontWeight: '700', marginTop: 4 }}>
-                    ✓ 100% Match Verified
+                  <Text style={{ color: '#6ee7b7', fontSize: 13, fontWeight: '700', marginTop: 4, textAlign: 'center' }}>
+                    Welcome, {identifiedEmployee?.name || user?.name || 'Employee'}!
                   </Text>
                 </View>
               )}
 
               {/* Failed Overlay */}
               {pendingFaceAction !== 'enroll' && faceScanState === 'failed' && (
-                <View style={{ ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(136, 19, 55, 0.90)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
-                  <Text style={{ fontSize: 36, color: '#f43f5e', marginBottom: 4 }}>✕</Text>
-                  <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: 'bold', textAlign: 'center' }}>
-                    Unrecognized Face
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={handleTryAgain}
+                  style={{ ...(StyleSheet.absoluteFill as any), backgroundColor: 'rgba(76, 5, 25, 0.92)', justifyContent: 'center', alignItems: 'center', padding: 20, zIndex: 30 }}
+                >
+                  <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: 'rgba(244, 63, 94, 0.25)', borderWidth: 2.5, borderColor: '#f43f5e', justifyContent: 'center', alignItems: 'center', marginBottom: 10 }}>
+                    <Text style={{ fontSize: 28, color: '#f43f5e', fontWeight: 'bold' }}>✕</Text>
+                  </View>
+                  <Text style={{ color: '#fecdd3', fontSize: 16, fontWeight: '800', textAlign: 'center' }}>
+                    Face Mismatch
                   </Text>
-                </View>
+                  <Text style={{ color: '#fda4af', fontSize: 13, fontWeight: '600', marginTop: 2, textAlign: 'center' }}>
+                    {faceScanProgress}% Match (Required ≥ 50%)
+                  </Text>
+                </TouchableOpacity>
               )}
             </View>
+          </View>
 
-            {/* Live Progress & Status Readout */}
-            <View style={{ alignItems: 'center', marginVertical: 10 }}>
-              {pendingFaceAction === 'enroll' ? (
-                <>
-                  <Text style={{ fontSize: 14, fontWeight: '700', color: capturedFaceUri ? '#10b981' : '#818cf8', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 4 }}>
-                    {capturedFaceUri ? '✓ Photo Captured' : 'Biometric Enrollment'}
+          {/* Live Progress & Status Readout Below Camera Circle */}
+          <View style={{ alignItems: 'center', width: '100%', maxWidth: 360 }}>
+            {pendingFaceAction === 'enroll' ? (
+              <>
+                <Text style={{ fontSize: 15, fontWeight: '800', color: capturedFaceUri ? '#34d399' : '#818cf8', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 4 }}>
+                  {capturedFaceUri ? '✓ Photo Captured' : 'Biometric Enrollment'}
+                </Text>
+                <Text style={{ fontSize: 13, color: '#cbd5e1', textAlign: 'center', maxWidth: 300, marginBottom: 8 }}>
+                  {capturedFaceUri
+                    ? 'Review your photo. Tap Save & Enroll Face ID to activate.'
+                    : (faceStatusMessage || 'Center your face in the circle & tap Capture Photo')}
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={{ fontSize: 32, fontWeight: '900', color: isFaceProperlyPositioned ? '#34d399' : '#ffffff', marginBottom: 2 }}>
+                  {faceScanProgress}%
+                </Text>
+                {faceScanState === 'verified' ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 8 }}>
+                    <Text style={{ color: '#34d399', fontSize: 14, fontWeight: '800' }}>✓</Text>
+                    <Text style={{ color: '#34d399', fontSize: 14, fontWeight: '800' }}>
+                      Welcome, {identifiedEmployee?.name || user?.name || 'Employee'}!
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: faceScanState === 'failed' ? '#fda4af' : '#cbd5e1', textAlign: 'center', paddingHorizontal: 10, marginBottom: 8 }}>
+                    {faceStatusMessage || 'Position your face directly in front of the camera...'}
                   </Text>
-                  <Text style={{ fontSize: 13, color: '#a1a1aa', textAlign: 'center', maxWidth: 280 }}>
-                    {capturedFaceUri
-                      ? 'Review your photo. Tap Save & Enroll Face ID to activate.'
-                      : (faceStatusMessage || 'Center your face in the circle & tap Capture Photo')}
-                  </Text>
-                </>
-              ) : (
-                <>
-                  <Text style={{ fontSize: 30, fontWeight: '800', color: faceScanState === 'verified' ? '#10b981' : faceScanState === 'failed' ? '#ef4444' : '#10b981', marginBottom: 4 }}>
-                    {faceScanProgress}%
-                  </Text>
-                  <Text style={{ fontSize: 13, fontWeight: '600', color: faceScanState === 'verified' ? '#10b981' : faceScanState === 'failed' ? '#ef4444' : '#e4e4e7', textAlign: 'center', maxWidth: 280 }}>
-                    {faceStatusMessage || 'Position face inside the green circle to begin scan...'}
-                  </Text>
-                </>
-              )}
-            </View>
+                )}
 
-            {/* Bottom Action Buttons */}
+                {/* All 10 @vladmandic/human FaceID Validation Pills (matching website 1:1) */}
+                {faceScanState === 'scanning' && (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, width: '100%', maxWidth: 360, justifyContent: 'center', marginBottom: 8 }}>
+                    {[
+                      { label: 'Single Face', ok: humanChecks?.faceCount === 1, val: humanChecks ? String(humanChecks.faceCount) : 'wait' },
+                      { label: 'Confidence', ok: (humanChecks?.faceScore || 0) >= 0.6, val: humanChecks ? String(humanChecks.faceScore) : 'wait' },
+                      { label: 'Facing Center', ok: Boolean(humanChecks?.gestures?.includes('facing center')), val: humanChecks?.gestures?.includes('facing center') ? 'ok' : 'wait' },
+                      { label: 'Looking Center', ok: Boolean(humanChecks?.gestures?.includes('looking center')), val: humanChecks?.gestures?.includes('looking center') ? 'ok' : 'wait' },
+                      { label: 'Blink Liveness', ok: Boolean(humanChecks?.gestures?.some(g => g.includes('blink'))), val: humanChecks?.gestures?.some(g => g.includes('blink')) ? 'ok' : 'wait' },
+                      { label: 'Face Size', ok: (humanChecks?.faceSize || 0) >= 80, val: humanChecks ? String(humanChecks.faceSize) : 'wait' },
+                      { label: 'Anti-Spoof', ok: (humanChecks?.realScore || 0) >= 0.45, val: humanChecks ? String(humanChecks.realScore) : 'wait' },
+                      { label: 'Liveness', ok: (humanChecks?.liveScore || 0) >= 0.45, val: humanChecks ? String(humanChecks.liveScore) : 'wait' },
+                      { label: 'Distance', ok: (humanChecks?.distance || 0) > 0, val: humanChecks ? `${humanChecks.distance}m` : 'wait' },
+                      { label: 'Embedding', ok: Boolean(humanChecks?.hasEmbedding), val: humanChecks?.hasEmbedding ? '1024' : 'wait' },
+                    ].map((pill) => (
+                      <View
+                        key={pill.label}
+                        style={{
+                          width: '48%',
+                          flexDirection: 'row',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: 6,
+                          borderWidth: 1,
+                          borderColor: pill.ok ? 'rgba(16, 185, 129, 0.45)' : 'rgba(244, 63, 94, 0.35)',
+                          backgroundColor: pill.ok ? 'rgba(16, 185, 129, 0.15)' : 'rgba(244, 63, 94, 0.10)',
+                        }}
+                      >
+                        <Text style={{ fontSize: 10, fontWeight: '600', color: pill.ok ? '#6ee7b7' : '#fda4af' }}>{pill.label}</Text>
+                        <Text style={{ fontSize: 10, fontWeight: '800', color: pill.ok ? '#6ee7b7' : '#fda4af' }}>{pill.val}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </>
+            )}
+
+            {/* Bottom Action Controls */}
             {pendingFaceAction === 'enroll' ? (
               capturedFaceUri ? (
-                <View style={{ width: '100%', gap: 10, marginTop: 10 }}>
+                <View style={{ width: '100%', gap: 10, marginTop: 4 }}>
                   <TouchableOpacity
                     activeOpacity={0.8}
-                    style={{ backgroundColor: '#10b981', height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }}
+                    style={{ backgroundColor: '#10b981', height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' }}
                     onPress={() => saveFacePhotoUri(capturedFaceUri, capturedBase64 || undefined)}
                   >
-                    <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '800' }}>💾 Save & Enroll Face ID</Text>
+                    <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: '800' }}>💾 Save & Enroll Face ID</Text>
                   </TouchableOpacity>
                   <View style={{ flexDirection: 'row', gap: 10 }}>
                     <TouchableOpacity
                       activeOpacity={0.8}
-                      style={{ flex: 1, backgroundColor: '#18181b', borderWidth: 1, borderColor: '#27272a', height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' }}
+                      style={{ flex: 1, backgroundColor: '#0f172a', borderWidth: 1, borderColor: '#334155', height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }}
                       onPress={() => {
                         setCapturedFaceUri(null);
                         setCapturedBase64(null);
                         setFaceStatusMessage('Center your face & tap Capture Photo');
                       }}
                     >
-                      <Text style={{ color: '#f4f4f5', fontSize: 13, fontWeight: '700' }}>🔄 Retake</Text>
+                      <Text style={{ color: '#f8fafc', fontSize: 14, fontWeight: '700' }}>🔄 Retake</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       activeOpacity={0.8}
-                      style={{ flex: 1, backgroundColor: '#18181b', borderWidth: 1, borderColor: '#27272a', height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' }}
+                      style={{ flex: 1, backgroundColor: '#0f172a', borderWidth: 1, borderColor: '#334155', height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }}
                       onPress={handlePickFaceFromGallery}
                     >
-                      <Text style={{ color: '#f4f4f5', fontSize: 13, fontWeight: '700' }}>📁 Gallery</Text>
+                      <Text style={{ color: '#f8fafc', fontSize: 14, fontWeight: '700' }}>📁 Gallery</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
               ) : (
-                <View style={{ width: '100%', gap: 10, marginTop: 10 }}>
+                <View style={{ width: '100%', gap: 10, marginTop: 4 }}>
                   <TouchableOpacity
                     activeOpacity={0.8}
-                    style={{ backgroundColor: '#10b981', height: 46, borderRadius: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+                    style={{ backgroundColor: '#10b981', height: 48, borderRadius: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}
                     onPress={handleSnapModalCameraPhoto}
                   >
-                    <Text style={{ fontSize: 16 }}>📷</Text>
-                    <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '800' }}>Capture Face Photo</Text>
+                    <Text style={{ fontSize: 18 }}>📷</Text>
+                    <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: '800' }}>Capture Face Photo</Text>
                   </TouchableOpacity>
                   <View style={{ flexDirection: 'row', gap: 10 }}>
                     <TouchableOpacity
                       activeOpacity={0.8}
-                      style={{ flex: 1, backgroundColor: '#18181b', borderWidth: 1, borderColor: '#27272a', height: 42, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                      style={{ flex: 1, backgroundColor: '#0f172a', borderWidth: 1, borderColor: '#334155', height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
                       onPress={handlePickFaceFromGallery}
                     >
-                      <Text style={{ fontSize: 14 }}>📁</Text>
-                      <Text style={{ color: '#f4f4f5', fontSize: 13, fontWeight: '700' }}>Gallery</Text>
+                      <Text style={{ fontSize: 15 }}>📁</Text>
+                      <Text style={{ color: '#f8fafc', fontSize: 14, fontWeight: '700' }}>Gallery</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       activeOpacity={0.8}
-                      style={{ flex: 1, backgroundColor: '#18181b', borderWidth: 1, borderColor: '#27272a', height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' }}
+                      style={{ flex: 1, backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#cbd5e1', height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }}
                       onPress={() => setIsFaceModalOpen(false)}
                     >
-                      <Text style={{ color: '#a1a1aa', fontSize: 13, fontWeight: '700' }}>Cancel</Text>
+                      <Text style={{ color: '#334155', fontSize: 14, fontWeight: '700' }}>Cancel</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
               )
             ) : (
               faceScanState === 'verified' ? (
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  style={{ backgroundColor: '#10b981', width: '100%', height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 12 }}
-                  onPress={async () => {
-                    setIsFaceModalOpen(false);
-                    await executeClockAction();
+                <View
+                  style={{
+                    backgroundColor: '#059669',
+                    width: '100%',
+                    height: 48,
+                    borderRadius: 24,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    marginTop: 4,
+                    shadowColor: '#10b981',
+                    shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.35,
+                    shadowRadius: 8,
+                    elevation: 5,
                   }}
                 >
-                  <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '800' }}>✓ Confirm & Proceed</Text>
-                </TouchableOpacity>
-              ) : (
-                <View style={{ flexDirection: 'row', gap: 10, width: '100%', marginTop: 12 }}>
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    style={{ flex: 1, backgroundColor: '#10b981', height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }}
-                    onPress={handleSnapAndVerifyFaceForClock}
-                  >
-                    <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '800' }}>
-                      {faceScanState === 'failed' ? '🔄 Try Again' : '📷 Scan Face'}
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    style={{ backgroundColor: '#18181b', borderWidth: 1, borderColor: '#27272a', paddingHorizontal: 20, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }}
-                    onPress={() => setIsFaceModalOpen(false)}
-                  >
-                    <Text style={{ color: '#a1a1aa', fontSize: 14, fontWeight: '700' }}>Cancel</Text>
-                  </TouchableOpacity>
+                  <Text style={{ color: '#ffffff', fontSize: 18, fontWeight: 'bold' }}>✓</Text>
+                  <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '800' }}>
+                    Verified • Logging Attendance...
+                  </Text>
                 </View>
+              ) : (
+                faceScanState === 'failed' && !isCurrentFaceEnrolled() ? (
+                  <View style={{ width: '100%', marginTop: 8 }}>
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      style={{
+                        width: '100%',
+                        backgroundColor: '#6366f1',
+                        height: 48,
+                        borderRadius: 24,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 8,
+                        shadowColor: '#6366f1',
+                        shadowOffset: { width: 0, height: 4 },
+                        shadowOpacity: 0.35,
+                        shadowRadius: 8,
+                        elevation: 5,
+                      }}
+                      onPress={handleOpenFaceEnrollModal}
+                    >
+                      <Text style={{ fontSize: 16 }}>📷</Text>
+                      <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '800' }}>
+                        Enroll Face ID
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null
               )
             )}
-
           </View>
         </View>
       </Modal>
@@ -4412,6 +5003,58 @@ function AppContent() {
                       }).reduce((acc, log) => acc + (log.workHours || 0), 0).toFixed(1)} hrs
                     </Text>
                     <Text style={[styles.statLabel, { color: theme.textSub, fontSize: 11 }]}>Hours Worked</Text>
+                  </View>
+                </View>
+
+                {/* Individual Shift Timing (Optional) */}
+                <View style={{ backgroundColor: theme.inputBg, borderColor: theme.border, borderWidth: 1, borderRadius: 10, padding: 10, marginBottom: 12 }}>
+                  <Text style={[styles.label, { color: theme.text, marginBottom: 6, fontSize: 12 }]}>
+                    ⏰ Individual Shift Timing (Blank = Company Default)
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                    <TextInput
+                      value={empShiftStart}
+                      onChangeText={setEmpShiftStart}
+                      placeholder="Start (e.g. 09:30)"
+                      placeholderTextColor={theme.textSub}
+                      style={[styles.input, { flex: 1, backgroundColor: theme.cardBg, color: theme.text, borderColor: theme.border, marginBottom: 0, height: 38, fontSize: 12 }]}
+                    />
+                    <TextInput
+                      value={empShiftEnd}
+                      onChangeText={setEmpShiftEnd}
+                      placeholder="End (e.g. 18:30)"
+                      placeholderTextColor={theme.textSub}
+                      style={[styles.input, { flex: 1, backgroundColor: theme.cardBg, color: theme.text, borderColor: theme.border, marginBottom: 0, height: 38, fontSize: 12 }]}
+                    />
+                    <TouchableOpacity
+                      disabled={savingShift}
+                      onPress={async () => {
+                        const targetId = selectedEmp._id || selectedEmp.id;
+                        if (!targetId) return;
+                        setSavingShift(true);
+                        try {
+                          const startVal = empShiftStart.trim();
+                          const endVal = empShiftEnd.trim();
+                          await updateEmployee(targetId, { workStartTime: startVal, workEndTime: endVal });
+                          setSelectedEmp({ ...selectedEmp, workStartTime: startVal, workEndTime: endVal });
+                          setEmployees((prev: any[]) =>
+                            prev.map((e: any) =>
+                              (e._id || e.id) === targetId ? { ...e, workStartTime: startVal, workEndTime: endVal } : e
+                            )
+                          );
+                          Alert.alert('✅ Saved', `Shift timing updated for ${selectedEmp.name}`);
+                        } catch (err: any) {
+                          Alert.alert('Error', err?.message || 'Failed to update shift timing');
+                        } finally {
+                          setSavingShift(false);
+                        }
+                      }}
+                      style={{ backgroundColor: '#10b981', paddingHorizontal: 12, height: 38, borderRadius: 8, justifyContent: 'center', alignItems: 'center' }}
+                    >
+                      <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 12 }}>
+                        {savingShift ? '...' : 'Save'}
+                      </Text>
+                    </TouchableOpacity>
                   </View>
                 </View>
 

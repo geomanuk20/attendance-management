@@ -1,4 +1,4 @@
-const CANDIDATE_PORTS = [5002, 5001, 5003, 5000, 5050];
+const CANDIDATE_PORTS = [5001, 5002, 5003, 5000, 5050];
 let activeBackendPort: number | null = (() => {
     const saved = localStorage.getItem('activeBackendPort');
     return saved ? parseInt(saved, 10) : null;
@@ -34,12 +34,16 @@ export const fetchWithPortFallback = async (endpoint: string, options: RequestIn
     // 2. Mobile Android APK / Native Webview Candidate Hosts
     if (isCapacitor || isLocalNativeHost) {
         const mobileCandidateHosts = [
-            'http://192.168.1.22:5002', // Local LAN Wi-Fi IP of development Mac
+            'http://192.168.1.12:5001', // Local LAN Wi-Fi IP of development Mac
+            'http://192.168.1.12:5002',
             'http://192.168.1.22:5001',
-            'http://10.0.2.2:5002',     // Android Studio Emulator bridge to localhost
-            'http://10.0.2.2:5001',
+            'http://192.168.1.22:5002',
+            'http://10.0.2.2:5001',     // Android Studio Emulator bridge to localhost
+            'http://10.0.2.2:5002',
             'https://attendance.louisbella.store', // Cloud backend endpoint
+            'http://localhost:5001',
             'http://localhost:5002',
+            'http://127.0.0.1:5001',
             'http://127.0.0.1:5002',
         ];
 
@@ -174,6 +178,62 @@ export const getEnrolledFaceProfiles = async () => {
     }
 
     return Array.from(seenMap.values());
+};
+
+export interface FaceLivenessPayload {
+    realScore: number;
+    liveScore: number;
+    blinked: boolean;
+    isLive: boolean;
+}
+
+export const verifyFaceBiometric = async (
+    liveImage: string,
+    action: 'login' | 'clockIn' | 'clockOut',
+    employeeId?: string,
+    email?: string,
+    liveEmbedding?: number[] | null,
+    liveness?: FaceLivenessPayload | null
+): Promise<{ verified: boolean; similarity: number; employee?: any; error?: string }> => {
+    try {
+        const formattedImage = liveImage.startsWith('data:') ? liveImage : `data:image/jpeg;base64,${liveImage}`;
+        const response = await fetchWithPortFallback('/auth/verify-face', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                liveImage: formattedImage,
+                action,
+                employeeId,
+                email,
+                ...(liveEmbedding && liveEmbedding.length > 0 ? { liveEmbedding } : {}),
+                ...(liveness ? { liveness } : {}),
+            }),
+        });
+
+        const contentType = response.headers.get('content-type');
+        const data = contentType && contentType.includes('application/json') ? await response.json() : null;
+
+        if (response.ok && data?.verified) {
+            return {
+                verified: true,
+                similarity: data.similarity || 90,
+                employee: data.employee,
+            };
+        }
+
+        return {
+            verified: false,
+            similarity: data?.similarity || 0,
+            error: data?.error || 'Live face did not match enrolled employee biometric photo.',
+        };
+    } catch (err: any) {
+        console.warn('verifyFaceBiometric request error:', err);
+        return {
+            verified: false,
+            similarity: 0,
+            error: err?.message || 'Face verification service unreachable.',
+        };
+    }
 };
 
 export const loginWithFace = async (employee: any) => {

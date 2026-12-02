@@ -3217,6 +3217,141 @@ html {
   animation: cardEntrance 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* ============================================================
+   EXECUTIVE DASHBOARD DESIGN SYSTEM & RESPONSIVE LAYOUT
+   ============================================================ */
+.dashboard-container {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 4px 10px 36px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Header */
+.dashboard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.8);
+}
+.dark .dashboard-header {
+  border-bottom-color: rgba(51, 65, 85, 0.8);
+}
+
+/* Pulse Ribbon */
+.dashboard-pulse-ribbon {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 14px 20px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(240, 249, 255, 0.9) 0%, rgba(248, 250, 252, 0.95) 100%);
+  border: 1px solid rgba(186, 230, 253, 0.6);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+.dark .dashboard-pulse-ribbon {
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.8) 0%, rgba(30, 41, 59, 0.8) 100%);
+  border-color: rgba(51, 65, 85, 0.8);
+}
+
+/* 4 KPI Cards Grid */
+.dashboard-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 1100px) {
+  .dashboard-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .dashboard-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dashboard-kpi-card {
+  padding: 22px 24px !important;
+  border-radius: 20px !important;
+  background-color: var(--card);
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 148px;
+  box-sizing: border-box;
+  transition: all 0.25s ease;
+}
+.dashboard-kpi-card:hover {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+  border-color: rgba(203, 213, 225, 0.9);
+  transform: translateY(-1px);
+}
+.dark .dashboard-kpi-card {
+  border-color: rgba(51, 65, 85, 0.8);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+.dark .dashboard-kpi-card:hover {
+  border-color: rgba(71, 85, 105, 0.9);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.dashboard-kpi-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+}
+
+.dashboard-kpi-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+.dashboard-kpi-card:hover .dashboard-kpi-icon {
+  transform: scale(1.05);
+}
+
+/* 2-Column Charts Grid */
+.dashboard-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+@media (max-width: 1024px) {
+  .dashboard-charts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Bottom 3-Card Status Strip */
+.dashboard-status-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 900px) {
+  .dashboard-status-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
+
 
 
 

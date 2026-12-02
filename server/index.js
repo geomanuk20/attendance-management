@@ -43,6 +43,7 @@ app.use('/api/app-update', appUpdateRoutes);
 app.use('/api/company-settings', companySettingsRoutes);
 
 app.use('/public', express.static(path.join(__dirname, '../public')));
+app.use('/models', express.static(path.join(__dirname, '../node_modules/@vladmandic/human/models')));
 
 const buildPath = path.join(__dirname, '../build');
 if (fs.existsSync(buildPath)) {

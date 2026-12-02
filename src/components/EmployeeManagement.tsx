@@ -102,7 +102,9 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
     emergencyContact: '',
     status: 'Active',
     employmentType: 'Full-Time',
-    faceImage: '' // Face ID Photo
+    faceImage: '', // Face ID Photo
+    workStartTime: '',
+    workEndTime: ''
   });
 
   // Check if a face image is a real uploaded photo (not empty or placeholder)
@@ -356,7 +358,9 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
       emergencyContact: '',
       status: 'Active',
       employmentType: 'Full-Time',
-      faceImage: ''
+      faceImage: '',
+      workStartTime: '',
+      workEndTime: ''
     });
     setIsCustomDepartment(false);
   };
@@ -391,7 +395,9 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
         employmentType: formData.employmentType || 'Full-Time',
         address: formData.address || '',
         emergencyContact: formData.emergencyContact || '',
-        faceImage: formData.faceImage || ''
+        faceImage: formData.faceImage || '',
+        workStartTime: formData.workStartTime || '',
+        workEndTime: formData.workEndTime || ''
       };
 
       await createEmployee(newEmployee);
@@ -440,7 +446,9 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
       emergencyContact: employee.emergencyContact || '',
       status: employee.status,
       employmentType: employee.employmentType || 'Full-Time',
-      faceImage: employee.faceImage || ''
+      faceImage: employee.faceImage || '',
+      workStartTime: employee.workStartTime || '',
+      workEndTime: employee.workEndTime || ''
     });
 
     const isCustom = !defaultDepartments.includes(employee.department);
@@ -477,7 +485,9 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
         address: formData.address || '',
         emergencyContact: formData.emergencyContact || '',
         status: formData.status || 'Active',
-        employmentType: formData.employmentType || 'Full-Time'
+        employmentType: formData.employmentType || 'Full-Time',
+        workStartTime: formData.workStartTime || '',
+        workEndTime: formData.workEndTime || ''
       };
 
       await updateEmployee(empId, updatedData);
@@ -635,7 +645,18 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
                 Add Employee
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-3xl w-[90vw] max-h-[88vh] flex flex-col p-0 rounded-2xl shadow-2xl border border-border bg-background overflow-hidden">
+            <DialogContent
+              style={{
+                width: 'min(92vw, 720px)',
+                maxWidth: '720px',
+                maxHeight: '88vh',
+                display: 'flex',
+                flexDirection: 'column',
+                padding: 0,
+                overflow: 'hidden',
+              }}
+              className="max-w-3xl w-[90vw] max-h-[88vh] flex flex-col p-0 rounded-2xl shadow-2xl border border-border bg-background overflow-hidden"
+            >
               <DialogHeader className="p-6 pb-4 border-b border-border shrink-0 bg-slate-50/50 dark:bg-slate-900/50">
                 <DialogTitle className="text-xl font-bold">Add New Employee</DialogTitle>
                 <DialogDescription>
@@ -645,11 +666,21 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
 
               <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
                 {/* Face ID Photo Upload Section */}
-                <div className="p-3.5 sm:p-4 bg-slate-950/40 dark:bg-slate-900/60 rounded-xl border border-emerald-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
-                  <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    padding: '14px 16px',
+                  }}
+                  className="bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-emerald-500/30"
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: '1 1 240px', minWidth: 0 }}>
                     <div
                       className="relative rounded-full overflow-hidden border-2 border-emerald-400/60 bg-slate-800 flex items-center justify-center shrink-0 shadow-inner"
-                      style={{ width: '64px', height: '64px', minWidth: '64px', minHeight: '64px', borderRadius: '9999px', aspectRatio: '1/1' }}
+                      style={{ width: '56px', height: '56px', minWidth: '56px', minHeight: '56px', borderRadius: '9999px', aspectRatio: '1/1' }}
                     >
                       {formData.faceImage ? (
                         <img src={formData.faceImage} alt="Face ID Preview" className="w-full h-full object-cover" />
@@ -657,18 +688,18 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
                         <Camera className="h-6 w-6 text-slate-400" />
                       )}
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 font-semibold text-xs text-emerald-400">
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div className="flex items-center gap-1.5 font-semibold text-xs text-emerald-600 dark:text-emerald-400">
                         <ShieldCheck className="h-4 w-4 shrink-0" />
-                        Biometric Face ID Photo
+                        <span>Biometric Face ID Photo</span>
                       </div>
-                      <p className="text-[11px] text-muted-foreground mt-0.5 truncate sm:whitespace-normal">
+                      <p className="text-xs text-muted-foreground mt-0.5" style={{ whiteSpace: 'normal', lineHeight: 1.35 }}>
                         {formData.faceImage ? '✓ Face Photo Attached & Ready (Face ID Active)' : 'Upload photo for face recognition attendance'}
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
                     <Button
                       type="button"
                       size="sm"
@@ -758,6 +789,22 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
                     onChange={handleInputChange}
                     className="bg-indigo-50/50 border-indigo-200 font-mono font-bold"
                   />
+                </div>
+                <div className="p-3 rounded-xl border border-border bg-muted/20 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-semibold">Individual Shift Timing (Optional)</Label>
+                    <span className="text-[11px] text-muted-foreground">Blank = Company default</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1">
+                      <Label htmlFor="workStartTime" className="text-xs">Work Start Time</Label>
+                      <Input id="workStartTime" type="time" value={formData.workStartTime} onChange={handleInputChange} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="workEndTime" className="text-xs">Work End Time</Label>
+                      <Input id="workEndTime" type="time" value={formData.workEndTime} onChange={handleInputChange} />
+                    </div>
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
@@ -1130,7 +1177,18 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
 
       {/* Edit Employee Dialog */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent className="max-w-3xl w-[90vw] max-h-[88vh] flex flex-col p-0 rounded-2xl shadow-2xl border border-border bg-background overflow-hidden">
+        <DialogContent
+          style={{
+            width: 'min(92vw, 720px)',
+            maxWidth: '720px',
+            maxHeight: '88vh',
+            display: 'flex',
+            flexDirection: 'column',
+            padding: 0,
+            overflow: 'hidden',
+          }}
+          className="max-w-3xl w-[90vw] max-h-[88vh] flex flex-col p-0 rounded-2xl shadow-2xl border border-border bg-background overflow-hidden"
+        >
           <DialogHeader className="p-6 pb-4 border-b border-border shrink-0 bg-slate-50/50 dark:bg-slate-900/50">
             <DialogTitle className="text-xl font-bold">Edit Employee Details</DialogTitle>
             <DialogDescription>
@@ -1139,18 +1197,31 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
           </DialogHeader>
           <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
             <Tabs defaultValue="personal" className="w-full">
-              <TabsList className="grid grid-cols-3 w-full h-auto p-1 bg-muted/60 rounded-xl gap-1 mb-4">
-                <TabsTrigger value="personal" className="py-2 text-xs sm:text-sm font-semibold whitespace-nowrap">Personal Info</TabsTrigger>
-                <TabsTrigger value="employment" className="py-2 text-xs sm:text-sm font-semibold whitespace-nowrap">Employment & Salary</TabsTrigger>
-                <TabsTrigger value="contact" className="py-2 text-xs sm:text-sm font-semibold whitespace-nowrap">Contact</TabsTrigger>
+              <TabsList
+                style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '4px', marginBottom: '16px', padding: '4px', height: 'auto' }}
+                className="w-full bg-muted/60 rounded-xl"
+              >
+                <TabsTrigger value="personal" style={{ padding: '8px 10px' }} className="text-xs sm:text-sm font-semibold whitespace-nowrap">Personal Info</TabsTrigger>
+                <TabsTrigger value="employment" style={{ padding: '8px 10px' }} className="text-xs sm:text-sm font-semibold whitespace-nowrap">Employment & Salary</TabsTrigger>
+                <TabsTrigger value="contact" style={{ padding: '8px 10px' }} className="text-xs sm:text-sm font-semibold whitespace-nowrap">Contact</TabsTrigger>
               </TabsList>
               <TabsContent value="personal" className="space-y-4 mt-0">
                 {/* Face ID Photo Upload Section */}
-                <div className="p-3.5 sm:p-4 bg-slate-950/40 dark:bg-slate-900/60 rounded-xl border border-emerald-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
-                  <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    padding: '14px 16px',
+                  }}
+                  className="bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-emerald-500/30"
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: '1 1 240px', minWidth: 0 }}>
                     <div
                       className="relative rounded-full overflow-hidden border-2 border-emerald-400/60 bg-slate-800 flex items-center justify-center shrink-0 shadow-inner"
-                      style={{ width: '64px', height: '64px', minWidth: '64px', minHeight: '64px', borderRadius: '9999px', aspectRatio: '1/1' }}
+                      style={{ width: '56px', height: '56px', minWidth: '56px', minHeight: '56px', borderRadius: '9999px', aspectRatio: '1/1' }}
                     >
                       {formData.faceImage ? (
                         <img src={formData.faceImage} alt="Face ID Preview" className="w-full h-full object-cover" />
@@ -1158,20 +1229,23 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
                         <Camera className="h-6 w-6 text-slate-400" />
                       )}
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 font-semibold text-xs text-emerald-400">
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div className="flex items-center gap-1.5 font-semibold text-xs text-emerald-600 dark:text-emerald-400">
                         <ShieldCheck className="h-4 w-4 shrink-0" />
-                        Biometric Face ID Photo
+                        <span>Biometric Face ID Photo</span>
                       </div>
-                      <p className="text-[11px] text-muted-foreground mt-0.5 truncate sm:whitespace-normal">
+                      <p className="text-xs text-muted-foreground mt-0.5" style={{ whiteSpace: 'normal', lineHeight: 1.35 }}>
                         {formData.faceImage ? '✓ Face Photo Enrolled & Saved (Face ID Active)' : 'Upload photo for face recognition attendance'}
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
                     <label className="cursor-pointer">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg shadow-sm transition-colors cursor-pointer">
+                      <span
+                        style={{ padding: '7px 12px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                        className="text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg shadow-sm transition-colors cursor-pointer"
+                      >
                         <Upload className="h-3.5 w-3.5" />
                         {formData.faceImage ? 'Change Photo' : 'Upload Photo'}
                       </span>
@@ -1227,6 +1301,23 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
                   onChange={handleInputChange}
                   className="bg-indigo-50/50 border-indigo-200 font-mono font-bold"
                 />
+              </div>
+
+              <div className="p-3 rounded-xl border border-border bg-muted/20 space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-semibold">Individual Shift Timing (Optional)</Label>
+                  <span className="text-[11px] text-muted-foreground">Leave blank for company default</span>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <Label htmlFor="workStartTime" className="text-xs">Work Start Time</Label>
+                    <Input id="workStartTime" type="time" value={formData.workStartTime} onChange={handleInputChange} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="workEndTime" className="text-xs">Work End Time</Label>
+                    <Input id="workEndTime" type="time" value={formData.workEndTime} onChange={handleInputChange} />
+                  </div>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -1409,11 +1500,15 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
           setIsCameraModalOpen(false);
           setSelectedEmployeeForFace(null);
         }}
-        onCapture={async (dataUrl) => {
+        onCapture={async (dataUrl, faceEmbedding) => {
+          const payload: any = { faceImage: dataUrl };
+          if (faceEmbedding && faceEmbedding.length > 0) {
+            payload.faceEmbedding = faceEmbedding;
+          }
           if (selectedEmployeeForFace) {
             const empId = selectedEmployeeForFace._id || selectedEmployeeForFace.id;
             try {
-              await updateEmployee(empId, { faceImage: dataUrl });
+              await updateEmployee(empId, payload);
               toast.success(`✅ Face ID captured & saved for ${selectedEmployeeForFace.name}!`);
               fetchEmployees();
             } catch (err: any) {
@@ -1422,7 +1517,7 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
               setSelectedEmployeeForFace(null);
             }
           } else {
-            setFormData(prev => ({ ...prev, faceImage: dataUrl }));
+            setFormData(prev => ({ ...prev, ...payload }));
             toast.success('Face photo captured from camera!');
           }
         }}
