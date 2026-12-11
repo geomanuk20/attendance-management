@@ -19,8 +19,520 @@ import {
   Share,
   Image,
   Pressable,
+  Animated,
+  Easing,
+  BackHandler,
+  ToastAndroid,
 } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Path, Rect, Line, Polyline, Defs, LinearGradient, Stop } from 'react-native-svg';
+
+const SettingsVectorIcon = ({ name, color, size = 18 }: { name: string; color: string; size?: number }) => {
+  const props = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none' };
+  const stroke = { stroke: color, strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  switch (name) {
+    case 'personal':
+      return (
+        <Svg {...props}>
+          <Path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" {...stroke} />
+          <Circle cx="12" cy="7" r="4" {...stroke} />
+        </Svg>
+      );
+    case 'security':
+      return (
+        <Svg {...props}>
+          <Rect x="3" y="11" width="18" height="11" rx="2" ry="2" {...stroke} />
+          <Path d="M7 11V7a5 5 0 0 1 10 0v4" {...stroke} />
+        </Svg>
+      );
+    case 'general':
+      return (
+        <Svg {...props}>
+          <Circle cx="12" cy="12" r="3" {...stroke} />
+          <Path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" {...stroke} />
+        </Svg>
+      );
+    case 'notifications':
+      return (
+        <Svg {...props}>
+          <Path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" {...stroke} />
+          <Path d="M13.73 21a2 2 0 0 1-3.46 0" {...stroke} />
+        </Svg>
+      );
+    case 'company':
+      return (
+        <Svg {...props}>
+          <Rect x="4" y="2" width="16" height="20" rx="2" {...stroke} />
+          <Line x1="9" y1="6" x2="9" y2="6.01" {...stroke} />
+          <Line x1="15" y1="6" x2="15" y2="6.01" {...stroke} />
+          <Line x1="9" y1="10" x2="9" y2="10.01" {...stroke} />
+          <Line x1="15" y1="10" x2="15" y2="10.01" {...stroke} />
+          <Line x1="9" y1="14" x2="9" y2="14.01" {...stroke} />
+          <Line x1="15" y1="14" x2="15" y2="14.01" {...stroke} />
+          <Path d="M9 22v-4h6v4" {...stroke} />
+        </Svg>
+      );
+    case 'integrations':
+      return (
+        <Svg {...props}>
+          <Path d="M12 22v-5" {...stroke} />
+          <Path d="M9 8V2" {...stroke} />
+          <Path d="M15 8V2" {...stroke} />
+          <Path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" {...stroke} />
+        </Svg>
+      );
+    case 'backup':
+      return (
+        <Svg {...props}>
+          <Path d="M12 2C7 2 3 3.79 3 6v12c0 2.21 4 4 9 4s9-1.79 9-4V6c0-2.21-4-4-9-4z" {...stroke} />
+          <Path d="M3 12c0 2.21 4 4 9 4s9-1.79 9-4" {...stroke} />
+          <Path d="M3 6c0 2.21 4 4 9 4s9-1.79 9-4" {...stroke} />
+        </Svg>
+      );
+    case 'logout':
+      return (
+        <Svg {...props}>
+          <Path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" {...stroke} />
+          <Polyline points="16 17 21 12 16 7" {...stroke} />
+          <Line x1="21" y1="12" x2="9" y2="12" {...stroke} />
+        </Svg>
+      );
+    case 'dashboard':
+      return (
+        <Svg {...props}>
+          <Rect x="3" y="3" width="7" height="7" rx="1.5" {...stroke} />
+          <Rect x="14" y="3" width="7" height="7" rx="1.5" {...stroke} />
+          <Rect x="14" y="14" width="7" height="7" rx="1.5" {...stroke} />
+          <Rect x="3" y="14" width="7" height="7" rx="1.5" {...stroke} />
+        </Svg>
+      );
+    case 'leaves':
+      return (
+        <Svg {...props}>
+          <Rect x="3" y="4" width="18" height="18" rx="2" {...stroke} />
+          <Line x1="16" y1="2" x2="16" y2="6" {...stroke} />
+          <Line x1="8" y1="2" x2="8" y2="6" {...stroke} />
+          <Line x1="3" y1="10" x2="21" y2="10" {...stroke} />
+          <Polyline points="9 15 11 17 15 13" {...stroke} />
+        </Svg>
+      );
+    case 'clock':
+      return (
+        <Svg {...props}>
+          <Circle cx="12" cy="12" r="9" {...stroke} />
+          <Polyline points="12 7 12 12 15.5 14" {...stroke} />
+        </Svg>
+      );
+    case 'salary':
+      return (
+        <Svg {...props}>
+          <Rect x="2" y="5" width="20" height="14" rx="2" {...stroke} />
+          <Line x1="2" y1="10" x2="22" y2="10" {...stroke} />
+          <Line x1="6" y1="15" x2="10" y2="15" {...stroke} />
+        </Svg>
+      );
+    case 'staff':
+      return (
+        <Svg {...props}>
+          <Path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" {...stroke} />
+          <Circle cx="9" cy="7" r="4" {...stroke} />
+          <Path d="M22 21v-2a4 4 0 0 0-3-3.87" {...stroke} />
+          <Path d="M16 3.13a4 4 0 0 1 0 7.75" {...stroke} />
+        </Svg>
+      );
+    case 'sun':
+      return (
+        <Svg {...props}>
+          <Circle cx="12" cy="12" r="4" {...stroke} />
+          <Line x1="12" y1="2" x2="12" y2="4" {...stroke} />
+          <Line x1="12" y1="20" x2="12" y2="22" {...stroke} />
+          <Line x1="4.93" y1="4.93" x2="6.34" y2="6.34" {...stroke} />
+          <Line x1="17.66" y1="17.66" x2="19.07" y2="19.07" {...stroke} />
+          <Line x1="2" y1="12" x2="4" y2="12" {...stroke} />
+          <Line x1="20" y1="12" x2="22" y2="12" {...stroke} />
+          <Line x1="6.34" y1="17.66" x2="4.93" y2="19.07" {...stroke} />
+          <Line x1="19.07" y1="4.93" x2="17.66" y2="6.34" {...stroke} />
+        </Svg>
+      );
+    case 'moon':
+      return (
+        <Svg {...props}>
+          <Path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" {...stroke} />
+        </Svg>
+      );
+    case 'cloud':
+      return (
+        <Svg {...props}>
+          <Path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" {...stroke} />
+        </Svg>
+      );
+    case 'rain':
+      return (
+        <Svg {...props}>
+          <Path d="M16 13v8" {...stroke} />
+          <Path d="M8 13v8" {...stroke} />
+          <Path d="M12 15v8" {...stroke} />
+          <Path d="M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25" {...stroke} />
+        </Svg>
+      );
+    case 'mappin':
+      return (
+        <Svg {...props}>
+          <Path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" {...stroke} />
+          <Circle cx="12" cy="10" r="3" {...stroke} />
+        </Svg>
+      );
+    case 'check':
+      return (
+        <Svg {...props}>
+          <Polyline points="20 6 9 17 4 12" {...stroke} />
+        </Svg>
+      );
+    case 'x':
+      return (
+        <Svg {...props}>
+          <Line x1="18" y1="6" x2="6" y2="18" {...stroke} />
+          <Line x1="6" y1="6" x2="18" y2="18" {...stroke} />
+        </Svg>
+      );
+    case 'alert':
+      return (
+        <Svg {...props}>
+          <Path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" {...stroke} />
+          <Line x1="12" y1="9" x2="12" y2="13" {...stroke} />
+          <Line x1="12" y1="17" x2="12.01" y2="17" {...stroke} />
+        </Svg>
+      );
+    case 'info':
+      return (
+        <Svg {...props}>
+          <Circle cx="12" cy="12" r="10" {...stroke} />
+          <Line x1="12" y1="16" x2="12" y2="12" {...stroke} />
+          <Line x1="12" y1="8" x2="12.01" y2="8" {...stroke} />
+        </Svg>
+      );
+    case 'shield':
+      return (
+        <Svg {...props}>
+          <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" {...stroke} />
+          <Polyline points="9 12 11 14 15 10" {...stroke} />
+        </Svg>
+      );
+    case 'camera':
+      return (
+        <Svg {...props}>
+          <Path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" {...stroke} />
+          <Circle cx="12" cy="13" r="4" {...stroke} />
+        </Svg>
+      );
+    default:
+      return (
+        <Svg {...props}>
+          <Polyline points="9 18 15 12 9 6" {...stroke} />
+        </Svg>
+      );
+  }
+};
+
+const formatShiftTimePart = (t?: string, use24h = false) => {
+  if (!t || !t.includes(':')) return '';
+  const [hhStr, mmStr] = t.split(':');
+  const hh = parseInt(hhStr, 10);
+  const mm = parseInt(mmStr, 10);
+  if (isNaN(hh) || isNaN(mm)) return t;
+  if (use24h) {
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  }
+  const suffix = hh >= 12 ? 'PM' : 'AM';
+  const h12 = hh % 12 === 0 ? 12 : hh % 12;
+  return `${h12}:${String(mm).padStart(2, '0')} ${suffix}`;
+};
+
+const getLeaveCategoryStyle = (leaveType?: string) => {
+  const lt = (leaveType || '').toLowerCase();
+  if (lt.includes('sick') || lt.includes('medical') || lt === 'sl') {
+    return { code: 'SL', dot: '#06b6d4', badgeBg: '#164e63', text: '#67e8f9', labelColor: '#06b6d4' };
+  }
+  if (lt.includes('casual') || lt === 'cl') {
+    return { code: 'CL', dot: '#f97316', badgeBg: '#7c2d12', text: '#fdba74', labelColor: '#f97316' };
+  }
+  if (lt.includes('paid') || lt.includes('annual') || lt === 'pl') {
+    return { code: 'PL', dot: '#8b5cf6', badgeBg: '#4c1d95', text: '#c4b5fd', labelColor: '#8b5cf6' };
+  }
+  return { code: 'Leave', dot: '#f97316', badgeBg: '#7c2d12', text: '#fdba74', labelColor: '#f97316' };
+};
+
+const venusSpread = (i: number, salt: number) => ((i * 9301 + salt * 49297) % 233280) / 233280;
+
+const VenusCloudShape = ({
+  width,
+  top,
+  translateX,
+  opacity = 1,
+}: {
+  width: number;
+  top: number;
+  translateX: Animated.AnimatedInterpolation<string | number>;
+  opacity?: number;
+}) => {
+  const height = Math.round(width / 2.4);
+  return (
+    <Animated.View
+      style={{
+        position: 'absolute',
+        top,
+        width,
+        height,
+        opacity,
+        transform: [{ translateX }],
+      }}
+    >
+      <View style={{ position: 'absolute', bottom: 0, left: 0, height: '55%', width: '100%', borderRadius: height, backgroundColor: 'rgba(255,255,255,0.85)' }} />
+      <View style={{ position: 'absolute', bottom: '25%', left: '15%', width: width * 0.42, height: width * 0.42, borderRadius: width * 0.21, backgroundColor: 'rgba(255,255,255,0.85)' }} />
+      <View style={{ position: 'absolute', bottom: '20%', left: '42%', width: width * 0.5, height: width * 0.5, borderRadius: width * 0.25, backgroundColor: 'rgba(255,255,255,0.90)' }} />
+    </Animated.View>
+  );
+};
+
+const AnimatedWeatherBackdrop = ({ icon }: { icon?: string }) => {
+  const drift1 = useRef(new Animated.Value(0)).current;
+  const drift2 = useRef(new Animated.Value(0)).current;
+  const drift3 = useRef(new Animated.Value(0)).current;
+  const rainFall1 = useRef(new Animated.Value(0)).current;
+  const rainFall2 = useRef(new Animated.Value(0)).current;
+  const pulse = useRef(new Animated.Value(0)).current;
+  const spin = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const a1 = Animated.loop(
+      Animated.timing(drift1, { toValue: 1, duration: 22000, easing: Easing.linear, useNativeDriver: true })
+    );
+    const a2 = Animated.loop(
+      Animated.timing(drift2, { toValue: 1, duration: 30000, easing: Easing.linear, useNativeDriver: true })
+    );
+    const a3 = Animated.loop(
+      Animated.timing(drift3, { toValue: 1, duration: 18000, easing: Easing.linear, useNativeDriver: true })
+    );
+    const r1 = Animated.loop(
+      Animated.timing(rainFall1, { toValue: 1, duration: 750, easing: Easing.linear, useNativeDriver: true })
+    );
+    const r2 = Animated.loop(
+      Animated.timing(rainFall2, { toValue: 1, duration: 1050, easing: Easing.linear, useNativeDriver: true })
+    );
+    const a4 = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 2000, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 2000, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+      ])
+    );
+    const s1 = Animated.loop(
+      Animated.timing(spin, { toValue: 1, duration: 40000, easing: Easing.linear, useNativeDriver: true })
+    );
+    a1.start();
+    a2.start();
+    a3.start();
+    r1.start();
+    r2.start();
+    a4.start();
+    s1.start();
+    return () => {
+      a1.stop();
+      a2.stop();
+      a3.stop();
+      r1.stop();
+      r2.stop();
+      a4.stop();
+      s1.stop();
+    };
+  }, [drift1, drift2, drift3, rainFall1, rainFall2, pulse, spin]);
+
+  const mode = icon || 'cloud';
+  // VenusUI Weather Widget sky palettes
+  const skyColors =
+    mode === 'sun'
+      ? ['#0ea5e9', '#38bdf8', '#7dd3fc']
+      : mode === 'moon'
+        ? ['#1e1b4b', '#312e81', '#4c1d95']
+        : mode === 'rain'
+          ? ['#334155', '#475569', '#64748b']
+          : mode === 'snow'
+            ? ['#94a3b8', '#cbd5e1', '#bfdbfe']
+            : ['#64748b', '#94a3b8', '#cbd5e1'];
+
+  const cloud1X = drift1.interpolate({ inputRange: [0, 1], outputRange: [-160, 440] });
+  const cloud2X = drift2.interpolate({ inputRange: [0, 1], outputRange: [440, -180] });
+  const cloud3X = drift3.interpolate({ inputRange: [0, 1], outputRange: [-140, 430] });
+  const rain1Y = rainFall1.interpolate({ inputRange: [0, 1], outputRange: [-35, 220] });
+  const rain2Y = rainFall2.interpolate({ inputRange: [0, 1], outputRange: [-45, 220] });
+  const glowScale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] });
+  const glowOpacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.4, 0.95] });
+  const sunRotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+
+  const isCloudy = mode === 'cloud' || mode === 'rain' || mode === 'snow';
+  const cloudOpacity = mode === 'rain' ? 0.55 : 0.72;
+
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
+      {/* VenusUI Multi-Stop Sky Gradient */}
+      <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
+        <Defs>
+          <LinearGradient id="skyGrad" x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={skyColors[0]} stopOpacity="1" />
+            <Stop offset="0.55" stopColor={skyColors[1]} stopOpacity="1" />
+            <Stop offset="1" stopColor={skyColors[2]} stopOpacity="1" />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100" height="100" fill="url(#skyGrad)" />
+      </Svg>
+
+      {/* VenusUI Sunny Scene: Rotating Conic Sun Rays + Amber-200 Sun Disc */}
+      {mode === 'sun' && (
+        <View style={{ position: 'absolute', top: -32, right: -28, width: 156, height: 156, alignItems: 'center', justifyContent: 'center' }}>
+          <Animated.View style={{ position: 'absolute', transform: [{ rotate: sunRotate }] }}>
+            <Svg width={156} height={156} viewBox="0 0 156 156">
+              {Array.from({ length: 15 }).map((_, i) => {
+                const a1 = ((i * 24) * Math.PI) / 180;
+                const a2 = ((i * 24 + 8) * Math.PI) / 180;
+                const rIn = 26;
+                const rOut = 76;
+                const x1 = 78 + Math.cos(a1) * rIn;
+                const y1 = 78 + Math.sin(a1) * rIn;
+                const x2 = 78 + Math.cos(a1) * rOut;
+                const y2 = 78 + Math.sin(a1) * rOut;
+                const x3 = 78 + Math.cos(a2) * rOut;
+                const y3 = 78 + Math.sin(a2) * rOut;
+                const x4 = 78 + Math.cos(a2) * rIn;
+                const y4 = 78 + Math.sin(a2) * rIn;
+                return (
+                  <Path
+                    key={i}
+                    d={`M${x1},${y1} L${x2},${y2} L${x3},${y3} L${x4},${y4} Z`}
+                    fill="rgba(255, 255, 255, 0.26)"
+                  />
+                );
+              })}
+            </Svg>
+          </Animated.View>
+          <Animated.View
+            style={{
+              width: 72,
+              height: 72,
+              borderRadius: 36,
+              backgroundColor: 'rgba(253, 230, 138, 0.45)',
+              alignItems: 'center',
+              justifyContent: 'center',
+              transform: [{ scale: glowScale }],
+            }}
+          >
+            <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: '#fde68a' }} />
+          </Animated.View>
+        </View>
+      )}
+
+      {/* VenusUI Night Scene: Crescent Moon + 22 Twinkling Stars */}
+      {mode === 'moon' && (
+        <>
+          <View style={{ position: 'absolute', top: 20, right: 28 }}>
+            <Svg width={46} height={46} viewBox="0 0 24 24">
+              <Path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="#fef3c7" />
+            </Svg>
+          </View>
+          {Array.from({ length: 22 }, (_, i) => (
+            <Animated.View
+              key={i}
+              style={{
+                position: 'absolute',
+                left: `${Math.round(venusSpread(i, 1) * 96)}%`,
+                top: `${Math.round(venusSpread(i, 2) * 58)}%`,
+                width: 2.5,
+                height: 2.5,
+                borderRadius: 1.25,
+                backgroundColor: '#ffffff',
+                opacity: glowOpacity,
+              }}
+            />
+          ))}
+        </>
+      )}
+
+      {/* VenusUI Drifting CloudShape Layers */}
+      {isCloudy && (
+        <>
+          <VenusCloudShape width={128} top={12} translateX={cloud1X} opacity={cloudOpacity} />
+          <VenusCloudShape width={154} top={46} translateX={cloud2X} opacity={cloudOpacity * 0.85} />
+          <VenusCloudShape width={110} top={78} translateX={cloud3X} opacity={cloudOpacity * 0.7} />
+        </>
+      )}
+
+      {/* Rain / Snow Falling Particles */}
+      {mode === 'rain' && (
+        <View style={StyleSheet.absoluteFill}>
+          {[20, 62, 108, 152, 198, 244, 290, 336].map((leftPos, idx) => (
+            <Animated.View
+              key={`r1-${leftPos}`}
+              style={{
+                position: 'absolute',
+                left: leftPos,
+                top: (idx % 3) * -28,
+                width: 2,
+                height: 22,
+                borderRadius: 1,
+                backgroundColor: 'rgba(186, 230, 253, 0.65)',
+                transform: [{ translateY: rain1Y }, { rotate: '14deg' }],
+              }}
+            />
+          ))}
+          {[40, 88, 134, 178, 224, 270, 316].map((leftPos, idx) => (
+            <Animated.View
+              key={`r2-${leftPos}`}
+              style={{
+                position: 'absolute',
+                left: leftPos,
+                top: (idx % 2) * -36,
+                width: 1.5,
+                height: 16,
+                borderRadius: 1,
+                backgroundColor: 'rgba(224, 242, 254, 0.40)',
+                transform: [{ translateY: rain2Y }, { rotate: '14deg' }],
+              }}
+            />
+          ))}
+        </View>
+      )}
+
+      {mode === 'snow' && (
+        <View style={StyleSheet.absoluteFill}>
+          {[24, 68, 114, 160, 206, 252, 298, 342].map((leftPos, idx) => (
+            <Animated.View
+              key={`s-${leftPos}`}
+              style={{
+                position: 'absolute',
+                left: leftPos,
+                top: (idx % 3) * -26,
+                width: 5,
+                height: 5,
+                borderRadius: 2.5,
+                backgroundColor: 'rgba(255, 255, 255, 0.85)',
+                transform: [{ translateY: rain2Y }],
+              }}
+            />
+          ))}
+        </View>
+      )}
+
+      {/* Subtle scrim so white text stays crisp on bright sky gradients */}
+      <View
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: '100%',
+          backgroundColor: mode === 'moon' ? 'rgba(2, 6, 23, 0.14)' : 'rgba(15, 23, 42, 0.24)',
+        }}
+      />
+    </View>
+  );
+};
 
 interface CustomAlertButton {
   text?: string;
@@ -108,7 +620,7 @@ const Alert = {
 
 try {
   (NativeAlert as any).alert = Alert.alert;
-} catch (e) {}
+} catch (e) { }
 import { StatusBar } from 'expo-status-bar';
 import * as Location from 'expo-location';
 import Notifications, { requestNotificationPermission, triggerTestNotification } from './src/utils/notifications';
@@ -145,12 +657,12 @@ async function requestMobileCameraPermission() {
       const res = await ExpoCam.Camera.requestCameraPermissionsAsync();
       if (res && (res.granted || res.status === 'granted')) return true;
     }
-  } catch (e) {}
+  } catch (e) { }
 
   try {
     const pickerRes = await ImagePicker.requestCameraPermissionsAsync();
     if (pickerRes && (pickerRes.granted || pickerRes.status === 'granted')) return true;
-  } catch (e) {}
+  } catch (e) { }
 
   return true;
 }
@@ -202,7 +714,7 @@ function AppContent() {
   useEffect(() => {
     AsyncStorage.getItem('is24HourFormat').then(val => {
       if (val !== null) setIs24HourFormat(JSON.parse(val));
-    }).catch(() => {});
+    }).catch(() => { });
   }, []);
 
   const toggleTimeFormat = async (enable24h: boolean) => {
@@ -232,6 +744,7 @@ function AppContent() {
   const [isBiometricSupported, setIsBiometricSupported] = useState(false);
   const [enrolledBiometrics, setEnrolledBiometrics] = useState(false);
   const [isCameraReady, setIsCameraReady] = useState(false);
+  const isCameraReadyRef = useRef(false);
   const isScanningRef = useRef(false);
   const scanSessionRef = useRef<number>(0);
   const isExecutingLoginRef = useRef(false);
@@ -244,11 +757,11 @@ function AppContent() {
       if (Cam) {
         setCameraComponent(() => Cam);
       }
-    } catch (e) {}
+    } catch (e) { }
 
     requestMobileCameraPermission().then(granted => {
       setCameraPermissionGranted(granted);
-    }).catch(() => {});
+    }).catch(() => { });
 
     // Check device biometric capabilities (Fingerprint, Face Unlock)
     (async () => {
@@ -305,12 +818,13 @@ function AppContent() {
           setEnrolledFaceUser(null);
         }
       }
-    }).catch(() => {});
+    }).catch(() => { });
   }, []);
 
   const handleTryAgain = () => {
     setAutoRetryCountdown(null);
     setIdentifiedEmployee(null);
+    setHumanChecks(null);
     setIsFaceInsideCircle(false);
     setFaceScanState('scanning');
     setFaceScanProgress(0);
@@ -321,6 +835,9 @@ function AppContent() {
   const triggerFaceModal = async (action: 'login' | 'clockIn' | 'clockOut' | 'enroll') => {
     setPendingFaceAction(action);
     setIdentifiedEmployee(null);
+    setHumanChecks(null);
+    isCameraReadyRef.current = false;
+    setIsCameraReady(false);
     setIsFaceInsideCircle(false);
     setFaceScanState('scanning');
     setFaceScanProgress(0);
@@ -360,6 +877,8 @@ function AppContent() {
   useEffect(() => {
     if (!isFaceModalOpen) {
       isScanningRef.current = false;
+      isCameraReadyRef.current = false;
+      setIsCameraReady(false);
       setAutoRetryCountdown(null);
       return;
     }
@@ -410,10 +929,10 @@ function AppContent() {
               // Sync to user & enrolled face state
               const updatedUser = { ...user, faceImage: found.faceImage };
               setUser(updatedUser);
-              AsyncStorage.setItem('user', JSON.stringify(updatedUser)).catch(() => {});
+              AsyncStorage.setItem('user', JSON.stringify(updatedUser)).catch(() => { });
             }
           }
-        } catch {}
+        } catch { }
       }
 
       if (!targetFace) {
@@ -430,10 +949,10 @@ function AppContent() {
               targetFace = found.faceImage;
               const updatedUser = { ...user, faceImage: found.faceImage };
               setUser(updatedUser);
-              AsyncStorage.setItem('user', JSON.stringify(updatedUser)).catch(() => {});
+              AsyncStorage.setItem('user', JSON.stringify(updatedUser)).catch(() => { });
             }
           }
-        } catch {}
+        } catch { }
       }
 
       // 1. Mandatory Enrollment Check: Profile face photo MUST exist
@@ -450,7 +969,7 @@ function AppContent() {
 
       // Ensure camera preview is ready
       let camWaits = 0;
-      while (!isCameraReady && camWaits < 12) {
+      while (!isCameraReadyRef.current && camWaits < 20) {
         await new Promise(r => setTimeout(r, 100));
         camWaits++;
       }
@@ -458,6 +977,7 @@ function AppContent() {
 
       // Initial state: No face confirmed yet -> UI starts RED
       setIsFaceInsideCircle(false);
+      let maxScanProgress = 15;
       setFaceScanProgress(15);
       setFaceStatusMessage('Position face inside circle to begin scan...');
 
@@ -518,16 +1038,33 @@ function AppContent() {
               if (evaluatedBase64) {
                 const analysis = await analyzeFaceFrame(evaluatedBase64);
                 if (analysis.offline) {
-                  // Offline fallback: use local pixel/skin check when server is unreachable
+                  // Offline / client-engine fallback: use local biometric frame analysis
                   const check = detectFaceInImage(evaluatedBase64);
-                  setHumanChecks(null);
+                  setHumanChecks(check.analysis || null);
+                  if (check.analysis) {
+                    const passedGates = [
+                      check.analysis.faceCount === 1,
+                      check.analysis.faceScore >= 0.6,
+                      Boolean(check.analysis.gestures?.includes('facing center')),
+                      Boolean(check.analysis.gestures?.includes('looking center')),
+                      Boolean(check.analysis.gestures?.some(g => g.includes('blink'))),
+                      check.analysis.faceSize >= 80,
+                      check.analysis.realScore >= 0.45,
+                      check.analysis.liveScore >= 0.45,
+                      check.analysis.distance > 0,
+                      check.analysis.hasEmbedding,
+                    ].filter(Boolean).length;
+                    maxScanProgress = Math.max(maxScanProgress, Math.round((passedGates / 10) * 90));
+                    setFaceScanProgress(maxScanProgress);
+                  }
                   if (check.detected) {
+                    setIsFaceInsideCircle(true);
                     liveBase64 = evaluatedBase64;
                     faceConfirmed = true;
                     break;
                   } else {
                     setIsFaceInsideCircle(false);
-                    setFaceScanProgress(15);
+                    if (!check.analysis) setFaceScanProgress(15);
                     setFaceStatusMessage(check.reason || '🔴 Position face inside circle');
                   }
                 } else {
@@ -544,7 +1081,8 @@ function AppContent() {
                     analysis.distance > 0,
                     analysis.hasEmbedding,
                   ].filter(Boolean).length;
-                  setFaceScanProgress(Math.max(15, Math.round((passedGates / 10) * 90)));
+                  maxScanProgress = Math.max(maxScanProgress, Math.round((passedGates / 10) * 90));
+                  setFaceScanProgress(maxScanProgress);
 
                   if (analysis.detected && analysis.hasEmbedding && analysis.isLive) {
                     setIsFaceInsideCircle(true);
@@ -557,8 +1095,8 @@ function AppContent() {
                       analysis.faceCount > 1
                         ? '⚠️ Multiple faces detected. Only one person allowed.'
                         : !analysis.detected
-                        ? '👤 Position your face directly in front of the camera...'
-                        : '🛡️ Verifying @vladmandic/human liveness & anti-spoofing...'
+                          ? '👤 Position your face directly in front of the camera...'
+                          : '🛡️ Verifying @vladmandic/human liveness & anti-spoofing...'
                     );
                   }
                 }
@@ -674,13 +1212,95 @@ function AppContent() {
     };
   }, [isFaceModalOpen, pendingFaceAction, faceScanSession]);
 
+  const [weatherInfo, setWeatherInfo] = useState<{
+    temp: number;
+    high?: number;
+    low?: number;
+    label: string;
+    icon: string;
+    color: string;
+    city: string;
+  } | null>(null);
+
+  const fetchLocalWeather = async () => {
+    try {
+      let { status } = await Location.getForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        const req = await Location.requestForegroundPermissionsAsync();
+        status = req.status;
+      }
+      if (status !== 'granted') return;
+
+      const pos =
+        (await Location.getLastKnownPositionAsync()) ||
+        (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+      if (!pos?.coords) return;
+
+      const { latitude, longitude } = pos.coords;
+      const [weatherRes, geoRes] = await Promise.all([
+        fetch(
+          `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&timezone=auto`
+        ).then((r) => r.json()).catch(() => null),
+        Location.reverseGeocodeAsync({ latitude, longitude }).catch(() => []),
+      ]);
+
+      if (!weatherRes?.current) return;
+      const code = Number(weatherRes.current.weather_code ?? 0);
+      const isDay = Number(weatherRes.current.is_day ?? 1) === 1;
+      const temp = Math.round(Number(weatherRes.current.temperature_2m ?? 0));
+      const high = Array.isArray(weatherRes?.daily?.temperature_2m_max)
+        ? Math.round(Number(weatherRes.daily.temperature_2m_max[0]))
+        : undefined;
+      const low = Array.isArray(weatherRes?.daily?.temperature_2m_min)
+        ? Math.round(Number(weatherRes.daily.temperature_2m_min[0]))
+        : undefined;
+
+      let label = isDay ? 'Sunny' : 'Clear night';
+      let icon = isDay ? 'sun' : 'moon';
+      let color = isDay ? '#fde68a' : '#fef3c7';
+      if (code >= 1 && code <= 3) {
+        label = code === 3 ? 'Cloudy' : 'Partly Cloudy';
+        icon = 'cloud';
+        color = '#e2e8f0';
+      } else if (code === 45 || code === 48) {
+        label = 'Foggy';
+        icon = 'cloud';
+        color = '#cbd5e1';
+      } else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+        label = 'Rain';
+        icon = 'rain';
+        color = '#bae6fd';
+      } else if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
+        label = 'Snow';
+        icon = 'snow';
+        color = '#ffffff';
+      } else if (code >= 95) {
+        label = 'Storm';
+        icon = 'rain';
+        color = '#c7d2fe';
+      }
+
+      const place = Array.isArray(geoRes) && geoRes[0] ? geoRes[0] : null;
+      const city = place?.city || place?.subregion || place?.district || place?.region || 'Local';
+      setWeatherInfo({ temp, high, low, label, icon, color, city });
+    } catch {
+      // Silently ignore offline/location errors for weather widget
+    }
+  };
+
+  useEffect(() => {
+    fetchLocalWeather();
+    const weatherInterval = setInterval(fetchLocalWeather, 15 * 60 * 1000);
+    return () => clearInterval(weatherInterval);
+  }, []);
+
   const onRefresh = async () => {
     setRefreshing(true);
     try {
       if (user) {
         await loadAllData(user);
       }
-      await checkForUpdates();
+      await Promise.all([checkForUpdates(), fetchLocalWeather()]);
     } catch (e) {
       console.error(e);
     } finally {
@@ -716,6 +1336,7 @@ function AppContent() {
 
   // Employee Portal Settings state
   const [settingsTab, setSettingsTab] = useState<'general' | 'notifications' | 'security' | 'company' | 'integrations' | 'backup'>('general');
+  const [settingsView, setSettingsView] = useState<'menu' | 'personal' | 'subtab'>('menu');
   const [companyName, setCompanyName] = useState('Whiteswan TV News');
   const [companyEmail, setCompanyEmail] = useState('contact@company.com');
   const [companyPhone, setCompanyPhone] = useState('+1 (555) 123-4567');
@@ -736,6 +1357,8 @@ function AppContent() {
   const [calendarDate, setCalendarDate] = useState(new Date());
   const [holidayModalVisible, setHolidayModalVisible] = useState(false);
   const [leaveBalanceModalVisible, setLeaveBalanceModalVisible] = useState(false);
+  const [notificationModalVisible, setNotificationModalVisible] = useState(false);
+  const [notificationsRead, setNotificationsRead] = useState(false);
   const [empAttendanceModalVisible, setEmpAttendanceModalVisible] = useState(false);
   const [empShiftStart, setEmpShiftStart] = useState('');
   const [empShiftEnd, setEmpShiftEnd] = useState('');
@@ -754,6 +1377,78 @@ function AppContent() {
   const [updateSettings, setUpdateSettings] = useState<any>(null);
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const MOBILE_APP_VERSION = '1.0.0';
+
+  const lastBackPressRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const onBackPress = () => {
+      if (isFaceModalOpen) {
+        setIsFaceModalOpen(false);
+        return true;
+      }
+      if (notificationModalVisible) {
+        setNotificationModalVisible(false);
+        return true;
+      }
+      if (leaveBalanceModalVisible) {
+        setLeaveBalanceModalVisible(false);
+        return true;
+      }
+      if (holidayModalVisible) {
+        setHolidayModalVisible(false);
+        return true;
+      }
+      if (leaveModalVisible) {
+        setLeaveModalVisible(false);
+        return true;
+      }
+      if (empAttendanceModalVisible) {
+        setEmpAttendanceModalVisible(false);
+        return true;
+      }
+      if (payrollModalVisible) {
+        setPayrollModalVisible(false);
+        return true;
+      }
+      if (updateModalVisible) {
+        setUpdateModalVisible(false);
+        return true;
+      }
+      if (activeTab === 'settings' && settingsView !== 'menu') {
+        setSettingsView('menu');
+        return true;
+      }
+      if (user && activeTab !== 'dashboard') {
+        setActiveTab('dashboard');
+        return true;
+      }
+
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        BackHandler.exitApp();
+        return true;
+      }
+      lastBackPressRef.current = now;
+      ToastAndroid.show('Press back again to exit', ToastAndroid.SHORT);
+      return true;
+    };
+
+    const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => sub.remove();
+  }, [
+    user,
+    activeTab,
+    settingsView,
+    isFaceModalOpen,
+    notificationModalVisible,
+    leaveBalanceModalVisible,
+    holidayModalVisible,
+    leaveModalVisible,
+    empAttendanceModalVisible,
+    payrollModalVisible,
+    updateModalVisible,
+  ]);
 
   const checkForUpdates = async () => {
     try {
@@ -817,8 +1512,8 @@ function AppContent() {
     distance?: number | null;
     statusText: string;
   }>({
-    verified: true,
-    statusText: 'Verified Office Zone (10.0279° N, 76.3166° E)',
+    verified: false,
+    statusText: 'Checking live GPS location...',
   });
 
   const handlePrevMonth = () => {
@@ -829,20 +1524,42 @@ function AppContent() {
     setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1, 1));
   };
 
+  const getLiveGpsPosition = async (): Promise<Location.LocationObject | null> => {
+    const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T | null> =>
+      Promise.race([promise, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
+
+    try {
+      const highFix = await withTimeout(
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+        7000
+      );
+      if (highFix?.coords) return highFix;
+    } catch {
+      // Fall through to balanced
+    }
+
+    try {
+      const balancedFix = await withTimeout(
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+        5000
+      );
+      if (balancedFix?.coords) return balancedFix;
+    } catch {
+      // No live GPS fix available
+    }
+
+    return null;
+  };
+
   const requestLocationPermissionOnLaunch = async () => {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status === 'granted') {
         const isGpsEnabled = await Location.hasServicesEnabledAsync().catch(() => true);
         if (isGpsEnabled) {
-          let pos: Location.LocationObject | null = null;
-          try {
-            pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-          } catch (e) {
-            pos = await Location.getLastKnownPositionAsync();
-          }
+          const pos = await getLiveGpsPosition();
           if (pos?.coords) {
-            verifyLocationAndExecute(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy ?? undefined);
+            verifyLocationAndExecute(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy ?? undefined, true);
           }
         }
       } else {
@@ -1380,7 +2097,7 @@ function AppContent() {
           await Linking.openURL(serverDownloadUrl);
         } catch (e) {
           const dataUrl = `data:text/html;charset=utf-8,${encodeURIComponent(htmlContent)}`;
-          await Linking.openURL(dataUrl).catch(() => {});
+          await Linking.openURL(dataUrl).catch(() => { });
         }
       }
 
@@ -1481,19 +2198,25 @@ function AppContent() {
         const workedTimeStr = h > 0 ? `${h} hr ${m} min` : `${m} min`;
         const isPartTime = user?.employmentType === 'Part-Time';
         const halfDayCutoff = isPartTime ? 2 : 4;
-        const halfDayNote = totalHours >= 4
-          ? (isPartTime ? "\n\n🎉 Full Day Completed (Part-Time 4-Hour Shift Completed)!" : "\n\n🎉 Full Day Present!")
-          : (totalHours > 0 && totalHours < halfDayCutoff ? `\n\n⚠️ Work hours less than ${halfDayCutoff} hours marked as Half Day.` : "");
-        Alert.alert(
-          'Success 📍 Whiteswan TV LLP',
-          `✓ Biometric Face Verified!\nClocked out successfully at ${res.clockOut || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} from office location (within 100m zone).\n\nToday's Working Hours: ${workedTimeStr}${halfDayNote}`
+        const shiftStatusLabel = totalHours >= 4
+          ? (isPartTime ? 'Full Day (Part-Time 4h+)' : 'Full Day Present')
+          : (totalHours > 0 && totalHours < halfDayCutoff ? `Half Day (<${halfDayCutoff}h)` : 'Recorded');
+        const outTime = res.clockOut || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        showCustomAlert(
+          'Clocked Out Successfully',
+          `Biometric: Face ID Verified\nClock Out Time: ${outTime}\nWorking Hours: ${workedTimeStr}\nShift Status: ${shiftStatusLabel}\nLocation: Whiteswan TV LLP (100m Zone)`,
+          [{ text: 'Done' }],
+          'success'
         );
       } else {
         const res = await clockIn(empId);
         setClockedIn(true);
-        Alert.alert(
-          'Success 📍 Whiteswan TV LLP',
-          `✓ Biometric Face Verified!\nClocked in successfully at ${res.clockIn || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} at office location (within 100m zone).`
+        const inTime = res.clockIn || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        showCustomAlert(
+          'Clocked In Successfully',
+          `Biometric: Face ID Verified\nClock In Time: ${inTime}\nLocation: Whiteswan TV LLP (100m Zone)\nStatus: Active Shift Started`,
+          [{ text: 'Done' }],
+          'success'
         );
       }
       fetchAttendance(empId);
@@ -1508,15 +2231,17 @@ function AppContent() {
     }
   };
 
-  const verifyLocationAndExecute = (userLat: number, userLng: number, gpsAccuracy?: number) => {
+  const verifyLocationAndExecute = (userLat: number, userLng: number, gpsAccuracy?: number, silent = false) => {
     // Guard: reject clearly invalid GPS coordinates (0,0 or NaN)
     if (!userLat || !userLng || !isFinite(userLat) || !isFinite(userLng) ||
-        (Math.abs(userLat) < 0.001 && Math.abs(userLng) < 0.001)) {
+      (Math.abs(userLat) < 0.001 && Math.abs(userLng) < 0.001)) {
       setLoading(false);
-      Alert.alert(
-        '📍 GPS Error',
-        'Could not get a valid GPS fix. Please:\n• Move outdoors to an open area\n• Enable "High Accuracy" in Location Settings\n• Wait a few seconds and try again'
-      );
+      if (!silent) {
+        Alert.alert(
+          '📍 GPS Error',
+          'Could not get a valid GPS fix. Please:\n• Move outdoors to an open area\n• Enable "High Accuracy" in Location Settings\n• Wait a few seconds and try again'
+        );
+      }
       return false;
     }
 
@@ -1535,14 +2260,16 @@ function AppContent() {
         statusText: `Outside Zone (${distDisplay} away • 100m Limit)`,
       });
 
-      Alert.alert(
-        '📍 Geofence Restricted (100m Limit)',
-        `Clock In / Clock Out is ONLY allowed within 100m of Whiteswan TV LLP.\n\nOffice: ${OFFICE_LAT.toFixed(4)}° N, ${OFFICE_LNG.toFixed(4)}° E\nYour GPS: ${distDisplay} away\n\nYou must be inside the 100m office zone to clock in or clock out.`,
-        [
-          { text: 'OK', style: 'cancel' },
-          { text: 'Open Settings', onPress: () => Linking.openSettings() },
-        ]
-      );
+      if (!silent) {
+        Alert.alert(
+          '📍 Geofence Restricted (100m Limit)',
+          `Clock In / Clock Out is ONLY allowed within 100m of Whiteswan TV LLP.\n\nOffice: ${OFFICE_LAT.toFixed(4)}° N, ${OFFICE_LNG.toFixed(4)}° E\nYour GPS: ${distDisplay} away\n\nYou must be inside the 100m office zone to clock in or clock out.`,
+          [
+            { text: 'OK', style: 'cancel' },
+            { text: 'Open Settings', onPress: () => Linking.openSettings() },
+          ]
+        );
+      }
       setLoading(false);
       return false;
     }
@@ -1555,9 +2282,6 @@ function AppContent() {
   };
 
   const checkGeofenceLocation = async () => {
-    // If user tapped Office Card and already manually verified location:
-    if (locationStatus.verified) return true;
-
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
@@ -1583,36 +2307,18 @@ function AppContent() {
         return false;
       }
 
-      let bestPosition: Location.LocationObject | null = null;
-
-      // 1. Try fast & high accuracy position
-      try {
-        bestPosition = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
-        });
-      } catch (posErr) {
-        console.warn('getCurrentPositionAsync warning:', posErr);
-      }
-
-      // 2. Fallback to last known position if current position fetch timed out
-      if (!bestPosition) {
-        try {
-          bestPosition = await Location.getLastKnownPositionAsync();
-        } catch (lastErr) {
-          console.warn('getLastKnownPositionAsync warning:', lastErr);
-        }
-      }
+      const bestPosition = await getLiveGpsPosition();
 
       if (!bestPosition) {
         Alert.alert(
           '📍 Location Signal Required',
-          'Could not retrieve GPS coordinates. Please ensure Location Services are turned ON and move outdoors if indoors.'
+          'Could not retrieve live GPS coordinates. Offline/cached location is disabled. Please enable Location Services & internet and try again.'
         );
         return false;
       }
 
       const { latitude, longitude, accuracy } = bestPosition.coords;
-      const isVerified = verifyLocationAndExecute(latitude, longitude, accuracy ?? undefined);
+      const isVerified = verifyLocationAndExecute(latitude, longitude, accuracy ?? undefined, false);
       return isVerified;
     } catch (err) {
       console.warn('GPS location check error:', err);
@@ -1641,6 +2347,13 @@ function AppContent() {
     const empId = user?._id || user?.id;
     if (!empId) {
       Alert.alert('Session Error', 'Please log in again to continue.');
+      return;
+    }
+    if (!checkIsBackendReachable()) {
+      Alert.alert(
+        'Online Connection Required',
+        'Offline Clock In / Clock Out is disabled. Please connect to the internet and try again.'
+      );
       return;
     }
     setLoading(true);
@@ -2140,7 +2853,7 @@ function AppContent() {
                 totalHours += diffMs / (3600 * 1000);
               }
             }
-          } catch {}
+          } catch { }
         }
       }
     });
@@ -2275,53 +2988,17 @@ function AppContent() {
                   shadowRadius: 8,
                   elevation: 4,
                   marginVertical: 6,
+                  opacity: loading ? 0.6 : 1,
                 }}
                 onPress={() => triggerFaceModal('login')}
                 disabled={loading}
               >
-                {loading ? (
-                  <ActivityIndicator color="#0f172a" />
-                ) : (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: '#dcfce7', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#86efac' }}>
-                      <Text style={{ fontSize: 14 }}>📸</Text>
-                    </View>
-                    <Text style={{ color: '#0f172a', fontSize: 15, fontWeight: '700' }}>Quick Face Scan Login</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: '#dcfce7', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#86efac' }}>
+                    <Text style={{ fontSize: 14 }}>📸</Text>
                   </View>
-                )}
-              </TouchableOpacity>
-
-              {/* Native Device Biometrics (Fingerprint / Face Unlock) */}
-              <TouchableOpacity
-                style={{
-                  width: '100%',
-                  height: 50,
-                  borderRadius: 25,
-                  backgroundColor: isDarkMode ? '#1e1b4b' : '#f5f3ff',
-                  borderWidth: 1.5,
-                  borderColor: '#818cf8',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  shadowColor: '#6366f1',
-                  shadowOffset: { width: 0, height: 4 },
-                  shadowOpacity: 0.15,
-                  shadowRadius: 8,
-                  elevation: 4,
-                  marginVertical: 6,
-                }}
-                onPress={handleDeviceBiometricLogin}
-                disabled={loading}
-              >
-                {loading ? (
-                  <ActivityIndicator color="#6366f1" />
-                ) : (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: '#ede9fe', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#c4b5fd' }}>
-                      <Text style={{ fontSize: 15 }}>👆</Text>
-                    </View>
-                    <Text style={{ color: isDarkMode ? '#e0e7ff' : '#4338ca', fontSize: 15, fontWeight: '700' }}>Fingerprint / Biometric Login</Text>
-                  </View>
-                )}
+                  <Text style={{ color: '#0f172a', fontSize: 15, fontWeight: '700' }}>Quick Face Scan Login</Text>
+                </View>
               </TouchableOpacity>
             </>
           )}
@@ -2334,10 +3011,10 @@ function AppContent() {
           <View style={{
             flex: 1,
             backgroundColor: '#020617',
-            justifyContent: 'space-between',
+            justifyContent: 'flex-start',
             alignItems: 'center',
             paddingTop: Platform.OS === 'android' ? (NativeStatusBar.currentHeight || 28) + 12 : 48,
-            paddingBottom: Platform.OS === 'ios' ? 32 : 24,
+            paddingBottom: Platform.OS === 'ios' ? 28 : 20,
             paddingHorizontal: 18,
             width: '100%',
           }}>
@@ -2372,22 +3049,16 @@ function AppContent() {
                   Biometric Face Recognition
                 </Text>
               </View>
-              <Text style={{ color: '#94a3b8', fontSize: 12, marginBottom: 6 }}>
-                Facial scan for <Text style={{ color: '#34d399', fontWeight: '700' }}>{identifiedEmployee?.name || 'Enrolled Employee Identity'}</Text>
-              </Text>
-              <View style={{ paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)' }}>
-                <Text style={{ color: '#6ee7b7', fontSize: 11, fontWeight: '600' }}>Display Flash Active • Illuminating Face</Text>
-              </View>
             </View>
 
-            {/* Enlarged Camera Viewport with Concentric Dynamic Aura */}
-            <View style={{ width: 256, height: 256, position: 'relative', alignItems: 'center', justifyContent: 'center', marginVertical: 4 }}>
+            {/* Enlarged Camera Viewport with Concentric Dynamic Aura (fixed vertical position) */}
+            <View style={{ width: 296, height: 296, position: 'relative', alignItems: 'center', justifyContent: 'center', marginTop: 18, marginBottom: 12, flexShrink: 0 }}>
               {/* Outer Glowing White/Emerald Halo */}
               <View style={{
                 position: 'absolute',
-                width: 268,
-                height: 268,
-                borderRadius: 134,
+                width: 308,
+                height: 308,
+                borderRadius: 154,
                 backgroundColor: '#ffffff',
                 borderWidth: 6,
                 borderColor: isFaceProperlyPositioned ? 'rgba(34, 197, 94, 0.55)' : 'rgba(255, 255, 255, 0.4)',
@@ -2400,8 +3071,8 @@ function AppContent() {
 
               {/* SVG Circular Progress Ring */}
               <Svg
-                width={256}
-                height={256}
+                width={296}
+                height={296}
                 viewBox="0 0 100 100"
                 style={{ position: 'absolute', zIndex: 20, transform: [{ rotate: '-90deg' }] }}
               >
@@ -2428,9 +3099,9 @@ function AppContent() {
 
               {/* Masked Camera Circle Container */}
               <View style={{
-                width: 232,
-                height: 232,
-                borderRadius: 116,
+                width: 272,
+                height: 272,
+                borderRadius: 136,
                 overflow: 'hidden',
                 position: 'relative',
                 backgroundColor: '#0f172a',
@@ -2445,7 +3116,7 @@ function AppContent() {
                   ref={loginCameraRef}
                   facing="front"
                   mode="picture"
-                  onCameraReady={() => setIsCameraReady(true)}
+                  onCameraReady={() => { isCameraReadyRef.current = true; setIsCameraReady(true); }}
                   style={{ width: '100%', height: '100%' }}
                 />
 
@@ -2489,7 +3160,7 @@ function AppContent() {
             </View>
 
             {/* Bottom Progress & Status Readout */}
-            <View style={{ alignItems: 'center', width: '100%', maxWidth: 360 }}>
+            <View style={{ alignItems: 'center', width: '100%', maxWidth: 360, flex: 1, justifyContent: 'flex-start' }}>
               <Text style={{ fontSize: 32, fontWeight: '900', color: isFaceProperlyPositioned ? '#34d399' : '#ffffff', marginBottom: 2 }}>
                 {faceScanProgress}%
               </Text>
@@ -2762,8 +3433,16 @@ function AppContent() {
             <Text style={[styles.legendText, { color: theme.textSub }]}>Absent</Text>
           </View>
           <View style={styles.legendItem}>
+            <View style={[styles.legendDot, { backgroundColor: '#06b6d4' }]} />
+            <Text style={[styles.legendText, { color: theme.textSub }]}>SL</Text>
+          </View>
+          <View style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: '#f97316' }]} />
-            <Text style={[styles.legendText, { color: theme.textSub }]}>Leave</Text>
+            <Text style={[styles.legendText, { color: theme.textSub }]}>CL</Text>
+          </View>
+          <View style={styles.legendItem}>
+            <View style={[styles.legendDot, { backgroundColor: '#8b5cf6' }]} />
+            <Text style={[styles.legendText, { color: theme.textSub }]}>PL</Text>
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, { overflow: 'hidden', flexDirection: 'row', padding: 0 }]}>
@@ -2795,6 +3474,7 @@ function AppContent() {
             if (cell.isPadding) {
               return <View key={cell.id} style={styles.calCell} />;
             }
+            const leaveCat = cell.status === 'leave' ? getLeaveCategoryStyle(cell.leaveRec?.leaveType || cell.attendanceRec?.leaveType) : null;
             return (
               <View key={cell.id} style={[styles.calCell, { minHeight: 56, marginBottom: 4 }]}>
                 {/* Date Number Badge */}
@@ -2805,7 +3485,7 @@ function AppContent() {
                     cell.isToday && { backgroundColor: '#6366f1' },
                     cell.status === 'present' && !cell.isToday && { backgroundColor: '#14532d' },
                     cell.status === 'absent' && !cell.isToday && { backgroundColor: '#7f1d1d' },
-                    cell.status === 'leave' && !cell.isToday && { backgroundColor: '#7c2d12' },
+                    cell.status === 'leave' && !cell.isToday && { backgroundColor: leaveCat?.badgeBg || '#7c2d12' },
                     cell.status === 'weekend' && !cell.isToday && { backgroundColor: '#334155' },
                   ]}
                 >
@@ -2823,7 +3503,7 @@ function AppContent() {
                       cell.status === 'present' && { color: '#4ade80', fontWeight: 'bold' },
                       cell.status === 'halfday' && { color: '#ffffff', fontWeight: 'bold' },
                       cell.status === 'absent' && { color: '#fca5a5', fontWeight: 'bold' },
-                      cell.status === 'leave' && { color: '#fdba74', fontWeight: 'bold' },
+                      cell.status === 'leave' && { color: leaveCat?.text || '#fdba74', fontWeight: 'bold' },
                       cell.status === 'weekend' && { color: '#cbd5e1', fontWeight: 'bold' },
                       cell.isToday && { color: '#ffffff', fontWeight: 'bold' },
                     ]}
@@ -2858,7 +3538,9 @@ function AppContent() {
                 )}
 
                 {cell.status === 'leave' && (
-                  <Text style={[styles.statusLabelText, { color: '#f97316' }]}>Leave</Text>
+                  <Text style={[styles.statusLabelText, { color: leaveCat?.labelColor || '#f97316', fontWeight: 'bold' }]}>
+                    {leaveCat?.code || 'Leave'}
+                  </Text>
                 )}
 
                 {cell.status === 'absent' && (
@@ -2877,57 +3559,218 @@ function AppContent() {
   };
 
   // --- MAIN APP SCREEN ---
+  const statusBarOffset = Platform.OS === 'android' ? NativeStatusBar.currentHeight || 24 : 44;
   return (
-    <View style={[styles.container, { backgroundColor: theme.bg, paddingTop: Platform.OS === 'android' ? NativeStatusBar.currentHeight || 24 : 0 }]}>
-      <StatusBar style={isDarkMode ? 'light' : 'dark'} />
+    <View style={[styles.container, { backgroundColor: theme.bg, paddingTop: activeTab === 'dashboard' ? 0 : statusBarOffset }]}>
+      <StatusBar style={activeTab === 'dashboard' ? 'light' : (isDarkMode ? 'light' : 'dark')} />
 
       {/* Top Header */}
-      <View style={[styles.headerContainer, { borderBottomColor: theme.border }]}>
-        <View>
-          <Text style={[styles.welcomeText, { color: theme.textSub }]}>Attendance Portal</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
-            <Text style={[styles.userName, { color: theme.text }]}>{formatName(user.name)}</Text>
-            <View
-              style={{
-                backgroundColor: isDarkMode ? '#1e1b4b' : '#e0e7ff',
-                paddingHorizontal: 8,
-                paddingVertical: 3,
-                borderRadius: 12,
-                borderWidth: 1,
-                borderColor: isDarkMode ? '#6366f1' : '#818cf8',
-                flexDirection: 'row',
-                alignItems: 'center',
-                shadowColor: '#6366f1',
-                shadowOffset: { width: 0, height: 1 },
-                shadowOpacity: 0.2,
-                shadowRadius: 2,
-                elevation: 2
-              }}
-            >
-              <Text style={{ fontSize: 9, fontWeight: '800', color: isDarkMode ? '#a5b4fc' : '#4338ca', letterSpacing: 0.5 }}>
-                ID: {user.employeeCode || (user._id ? `WTN-${user._id.substring(0, 6).toUpperCase()}` : 'WTN 025')}
+      {activeTab !== 'settings' ? (
+        <View
+          style={{
+            position: 'relative',
+            overflow: 'hidden',
+            borderBottomLeftRadius: activeTab === 'dashboard' ? 26 : 0,
+            borderBottomRightRadius: activeTab === 'dashboard' ? 26 : 0,
+            paddingHorizontal: 18,
+            paddingTop: activeTab === 'dashboard' ? statusBarOffset + 14 : 14,
+            paddingBottom: activeTab === 'dashboard' && user?.role !== 'superadmin' && user?.role !== 'admin' && user?.role !== 'hr' ? 22 : 10,
+          }}
+        >
+          {activeTab === 'dashboard' && <AnimatedWeatherBackdrop icon={weatherInfo?.icon} />}
+
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={{ fontSize: 13, fontWeight: '500', color: activeTab === 'dashboard' ? 'rgba(255,255,255,0.82)' : theme.textSub }}>
+                {(() => {
+                  const d = new Date();
+                  const weekday = d.toLocaleDateString('en-US', { weekday: 'long' });
+                  const dayNum = d.getDate();
+                  const monthName = d.toLocaleDateString('en-US', { month: 'long' });
+                  return `${weekday}, ${dayNum} ${monthName}`;
+                })()}
               </Text>
+              <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '700', color: activeTab === 'dashboard' ? '#ffffff' : theme.text, marginTop: 2, letterSpacing: -0.2 }}>
+                Welcome, {formatName(user.name)}
+              </Text>
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={fetchLocalWeather}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 }}
+              >
+                <SettingsVectorIcon
+                  name="mappin"
+                  color={activeTab === 'dashboard' ? 'rgba(255,255,255,0.88)' : '#6366f1'}
+                  size={12}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '600',
+                    color: activeTab === 'dashboard' ? 'rgba(255,255,255,0.88)' : theme.textSub,
+                  }}
+                >
+                  {weatherInfo?.city || 'Locating...'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <TouchableOpacity
+                onPress={() => {
+                  setNotificationModalVisible(true);
+                  setNotificationsRead(true);
+                }}
+                activeOpacity={0.75}
+                style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 21,
+                  backgroundColor: activeTab === 'dashboard' ? 'rgba(255,255,255,0.16)' : (isDarkMode ? theme.cardBg : '#ffffff'),
+                  borderWidth: 1,
+                  borderColor: activeTab === 'dashboard' ? 'rgba(255,255,255,0.28)' : theme.border,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <View style={{ position: 'relative' }}>
+                  <SettingsVectorIcon name="notifications" color={activeTab === 'dashboard' ? '#ffffff' : theme.text} size={20} />
+                  {!notificationsRead && (
+                    <View
+                      style={{
+                        position: 'absolute',
+                        top: -1,
+                        right: 0,
+                        width: 8,
+                        height: 8,
+                        borderRadius: 4,
+                        backgroundColor: '#ef4444',
+                        borderWidth: 1.5,
+                        borderColor: activeTab === 'dashboard' ? '#1e293b' : (isDarkMode ? theme.cardBg : '#ffffff'),
+                      }}
+                    />
+                  )}
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => {
+                  setSettingsView('personal');
+                  setActiveTab('settings');
+                }}
+                activeOpacity={0.8}
+                style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 21,
+                  backgroundColor: '#6366f1',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                  borderWidth: 1.5,
+                  borderColor: 'rgba(255,255,255,0.5)',
+                }}
+              >
+                {user?.faceImage ? (
+                  <Image source={{ uri: user.faceImage }} style={{ width: '100%', height: '100%', resizeMode: 'cover' }} />
+                ) : (
+                  <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: '800' }}>
+                    {(user?.name || 'U').split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase()}
+                  </Text>
+                )}
+              </TouchableOpacity>
             </View>
           </View>
-        </View>
 
-        <View style={styles.headerRightRow}>
-          <TouchableOpacity onPress={toggleTheme} style={[styles.themeIconButton, { backgroundColor: theme.inputBg }]}>
-            <Text style={{ fontSize: 16 }}>{isDarkMode ? '🌙' : '☀️'}</Text>
-          </TouchableOpacity>
-          {clockedIn ? (
-            <View style={[styles.roleBadgeContainer, { backgroundColor: '#14532d', borderColor: '#22c55e', borderWidth: 1 }]}>
-              <Text style={[styles.roleBadgeText, { color: '#4ade80', fontWeight: 'bold' }]}>
-                IN: {getLatestClockInTime() || '--'}{getTodayWorkedHours() ? ` • ${getTodayWorkedHours()}` : ''}
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.roleBadgeContainer}>
-              <Text style={styles.roleBadgeText}>{user.role?.toUpperCase()}</Text>
+          {activeTab === 'dashboard' && user?.role !== 'superadmin' && user?.role !== 'admin' && user?.role !== 'hr' && (
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 14 }}>
+              <TouchableOpacity activeOpacity={0.75} onPress={fetchLocalWeather} style={{ flex: 1, paddingRight: 10 }}>
+                {weatherInfo ? (
+                  <View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <SettingsVectorIcon name={weatherInfo.icon === 'snow' ? 'cloud' : weatherInfo.icon} color="#ffffff" size={28} />
+                      <Text style={{ fontSize: 34, fontWeight: '700', color: '#ffffff', lineHeight: 38, letterSpacing: -0.8 }}>
+                        {weatherInfo.temp}°
+                      </Text>
+                    </View>
+                    <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '600', color: 'rgba(255,255,255,0.88)', marginTop: 3 }}>
+                      {weatherInfo.label} • {weatherInfo.city}
+                      {typeof weatherInfo.high === 'number' && typeof weatherInfo.low === 'number'
+                        ? ` • H:${weatherInfo.high}° L:${weatherInfo.low}°`
+                        : ''}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={{ fontSize: 28, fontWeight: '700', color: '#ffffff', lineHeight: 34, letterSpacing: -0.5 }}>
+                    {"Today's\nSummary"}
+                  </Text>
+                )}
+              </TouchableOpacity>
+              {clockedIn && (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    backgroundColor: 'rgba(16,185,129,0.22)',
+                    borderColor: 'rgba(52,211,153,0.55)',
+                    borderWidth: 1,
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 20,
+                    marginBottom: 4,
+                  }}
+                >
+                  <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#34d399' }} />
+                  <Text style={{ fontSize: 11, color: '#ecfdf5', fontWeight: '700' }}>
+                    {getLatestClockInTime() || '--'}{getTodayWorkedHours() ? ` • ${getTodayWorkedHours()}` : ''}
+                  </Text>
+                </View>
+              )}
             </View>
           )}
         </View>
-      </View>
+      ) : settingsView !== 'menu' ? (
+        <View style={[styles.headerContainer, { borderBottomColor: theme.border, paddingVertical: 12 }]}>
+          <TouchableOpacity
+            onPress={() => setSettingsView('menu')}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+              paddingVertical: 4,
+              paddingRight: 12,
+            }}
+            activeOpacity={0.7}
+          >
+            <View
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 17,
+                backgroundColor: isDarkMode ? 'rgba(99,102,241,0.18)' : '#eef2ff',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ fontSize: 20, color: '#6366f1', fontWeight: '800', marginTop: -2 }}>‹</Text>
+            </View>
+            <Text style={{ fontSize: 17, fontWeight: '700', color: theme.text }}>
+              {settingsView === 'personal'
+                ? 'Personal Information'
+                : ({
+                  general: 'General',
+                  notifications: 'Notifications',
+                  security: 'Security',
+                  company: 'Company Settings',
+                  integrations: 'Integrations',
+                  backup: 'Backup & Data',
+                } as Record<string, string>)[settingsTab] || 'Account Settings'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       {!checkIsBackendReachable() && (
         <View style={{ backgroundColor: '#7c2d12', paddingVertical: 8, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#b45309' }}>
@@ -2960,7 +3803,7 @@ function AppContent() {
           user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'hr' ? (
             <View>
               <Text style={[styles.sectionHeader, { color: theme.text }]}>Dashboard Overview</Text>
-              
+
               {/* 4 Cards in a grid layout (2 rows of 2 cards) */}
               <View style={{ gap: 12 }}>
                 <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -3092,47 +3935,54 @@ function AppContent() {
             </View>
           ) : (
             <View>
-              <Text style={[styles.sectionHeader, { color: theme.text }]}>Overview Dashboard</Text>
-              <View style={styles.statsRow}>
-                <View style={[styles.statCard, { backgroundColor: theme.cardBg, borderColor: theme.border, borderLeftColor: '#22c55e' }]}>
-                  <Text style={[styles.statNumber, { color: theme.text }]}>{clockedIn ? 'ACTIVE' : 'OFFLINE'}</Text>
-                  <Text style={[styles.statLabel, { color: theme.textSub }]}>My Status</Text>
-                </View>
-                <View style={[styles.statCard, { backgroundColor: theme.cardBg, borderColor: theme.border, borderLeftColor: '#eab308' }]}>
-                  <Text style={[styles.statNumber, { color: theme.text }]}>{leaveRequests.length}</Text>
-                  <Text style={[styles.statLabel, { color: theme.textSub }]}>Leave Requests</Text>
-                </View>
-              </View>
-
               {/* Monthly Calendar Widget */}
               {renderCalendar()}
 
               {/* Summary Metrics Cards Under Calendar */}
               <View style={{ marginTop: 16, gap: 14 }}>
                 {/* Hours Worked (This Week) */}
-                <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border, padding: 16 }]}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 13, color: theme.textSub, fontWeight: '500', marginBottom: 4 }}>
-                        Hours Worked (This Week)
-                      </Text>
-                      <Text style={{ fontSize: 28, fontWeight: 'bold', color: theme.text }}>
-                        {getWeeklyHours()}
-                      </Text>
-                    </View>
-                    <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: isDarkMode ? '#1e293b' : '#e0f2fe', alignItems: 'center', justifyContent: 'center' }}>
-                      <Text style={{ fontSize: 18 }}>🕒</Text>
-                    </View>
-                  </View>
+                {(() => {
+                  const startStr = user?.workStartTime || '09:00';
+                  const endStr = user?.workEndTime || '18:00';
+                  const toMins = (s: string) => {
+                    const [h, m] = s.split(':').map((n) => parseInt(n, 10));
+                    return isNaN(h) || isNaN(m) ? null : h * 60 + m;
+                  };
+                  const sMins = toMins(startStr);
+                  const eMins = toMins(endStr);
+                  let dailyHours = 9;
+                  if (sMins !== null && eMins !== null) {
+                    const diff = eMins > sMins ? eMins - sMins : 24 * 60 - sMins + eMins;
+                    dailyHours = diff / 60;
+                  }
+                  const weeklyGoalHours = Math.round(dailyHours * 6 * 10) / 10 || 54;
+                  const shiftLabel = `${formatShiftTimePart(startStr, is24HourFormat) || startStr} - ${formatShiftTimePart(endStr, is24HourFormat) || endStr}`;
+                  return (
+                    <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border, padding: 16 }]}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 13, color: theme.textSub, fontWeight: '500', marginBottom: 4 }}>
+                            Hours Worked (This Week)
+                          </Text>
+                          <Text style={{ fontSize: 28, fontWeight: 'bold', color: theme.text }}>
+                            {getWeeklyHours()}
+                          </Text>
+                        </View>
+                        <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: isDarkMode ? '#1e293b' : '#e0f2fe', alignItems: 'center', justifyContent: 'center' }}>
+                          <SettingsVectorIcon name="clock" color={isDarkMode ? '#38bdf8' : '#0284c7'} size={20} />
+                        </View>
+                      </View>
 
-                  {/* Progress Bar */}
-                  <View style={{ marginTop: 10, height: 8, borderRadius: 4, backgroundColor: isDarkMode ? '#27272a' : '#e2e8f0', overflow: 'hidden' }}>
-                    <View style={{ width: `${Math.min(100, Math.round((parseFloat(getWeeklyHours()) / 54) * 100))}%`, height: '100%', backgroundColor: isDarkMode ? '#818cf8' : '#1e3a8a', borderRadius: 4 }} />
-                  </View>
-                  <Text style={{ fontSize: 11, color: theme.textSub, marginTop: 6, fontWeight: '500' }}>
-                    Goal: 54 hours (9:00 AM - 6:00 PM Shift)
-                  </Text>
-                </View>
+                      {/* Progress Bar */}
+                      <View style={{ marginTop: 10, height: 8, borderRadius: 4, backgroundColor: isDarkMode ? '#27272a' : '#e2e8f0', overflow: 'hidden' }}>
+                        <View style={{ width: `${Math.min(100, Math.round((parseFloat(getWeeklyHours()) / weeklyGoalHours) * 100))}%`, height: '100%', backgroundColor: isDarkMode ? '#818cf8' : '#1e3a8a', borderRadius: 4 }} />
+                      </View>
+                      <Text style={{ fontSize: 11, color: theme.textSub, marginTop: 6, fontWeight: '500' }}>
+                        Goal: {weeklyGoalHours} hours ({shiftLabel} Shift)
+                      </Text>
+                    </View>
+                  );
+                })()}
 
                 {/* Leave Balance */}
                 <TouchableOpacity
@@ -3196,7 +4046,7 @@ function AppContent() {
           user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'hr' ? (
             <View>
               <Text style={[styles.sectionHeader, { color: theme.text }]}>Attendance Management</Text>
-              
+
               <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
                 <Text style={[styles.cardTitle, { color: theme.text }]}>Employee Attendance Logs</Text>
                 {allAttendanceLogs.length === 0 ? (
@@ -3232,108 +4082,261 @@ function AppContent() {
             </View>
           ) : (
             <View>
-              <Text style={[styles.sectionHeader, { color: theme.text }]}>Attendance Tracker</Text>
+              <Text style={[styles.sectionHeader, { color: theme.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.4, marginBottom: 14 }]}>
+                Attendance Tracker
+              </Text>
 
-              {/* Live Digital Clock Timer Widget */}
-              <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border, alignItems: 'center', paddingVertical: 20 }]}>
-                <Text style={{ color: theme.textSub, fontSize: 13, fontWeight: '600', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 6 }}>
-                  {currentTime.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}
-                </Text>
-                <Text style={{ color: theme.accent, fontSize: 34, fontWeight: 'bold', letterSpacing: 2 }}>
+              {/* Live Digital Clock Hero Card */}
+              <View
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: theme.cardBg,
+                    borderColor: theme.border,
+                    borderRadius: 22,
+                    alignItems: 'center',
+                    paddingVertical: 22,
+                    paddingHorizontal: 18,
+                    marginBottom: 14,
+                  },
+                ]}
+              >
+                <View
+                  style={{
+                    backgroundColor: isDarkMode ? 'rgba(99,102,241,0.16)' : '#eef2ff',
+                    paddingHorizontal: 12,
+                    paddingVertical: 4,
+                    borderRadius: 20,
+                    marginBottom: 10,
+                  }}
+                >
+                  <Text style={{ color: isDarkMode ? '#a5b4fc' : '#4f46e5', fontSize: 11, fontWeight: '700', letterSpacing: 0.9, textTransform: 'uppercase' }}>
+                    {currentTime.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}
+                  </Text>
+                </View>
+
+                <Text style={{ color: theme.text, fontSize: 38, fontWeight: '800', letterSpacing: 1, fontVariant: ['tabular-nums'] }}>
                   {formatCurrentClockTime(currentTime)}
                 </Text>
+
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    marginTop: 10,
+                    backgroundColor: clockedIn
+                      ? (isDarkMode ? 'rgba(16,185,129,0.16)' : '#ecfdf5')
+                      : (isDarkMode ? 'rgba(148,163,184,0.14)' : '#f1f5f9'),
+                    borderWidth: 1,
+                    borderColor: clockedIn
+                      ? (isDarkMode ? 'rgba(52,211,153,0.4)' : '#a7f3d0')
+                      : theme.border,
+                    paddingHorizontal: 12,
+                    paddingVertical: 5,
+                    borderRadius: 20,
+                  }}
+                >
+                  <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: clockedIn ? '#10b981' : '#94a3b8' }} />
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: clockedIn ? (isDarkMode ? '#34d399' : '#059669') : theme.textSub }}>
+                    {clockedIn ? 'Active Shift • Clocked In' : 'Off Shift • Not Clocked In'}
+                  </Text>
+                </View>
               </View>
 
               {/* Geofenced Office Location Status Card */}
               <TouchableOpacity
                 activeOpacity={0.8}
                 onPress={() => {
-                  setLocationStatus({
-                    verified: true,
-                    statusText: 'Verified Office Zone (10.0279° N, 76.3166° E)',
-                  });
-                  Alert.alert('📍 100m Geofence Verified', 'Whiteswan TV LLP Office 100m Geofence Zone verified. Tap CLOCK IN or CLOCK OUT now!');
+                  checkGeofenceLocation();
                 }}
-                style={[styles.card, { backgroundColor: theme.cardBg, borderColor: locationStatus.verified ? '#22c55e' : '#ef4444', padding: 14 }]}
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: theme.cardBg,
+                    borderColor: locationStatus.verified
+                      ? (isDarkMode ? 'rgba(34,197,94,0.45)' : '#86efac')
+                      : (isDarkMode ? 'rgba(239,68,68,0.45)' : '#fca5a5'),
+                    borderRadius: 18,
+                    padding: 14,
+                    marginBottom: 14,
+                  },
+                ]}
               >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: locationStatus.verified ? '#22c55e22' : '#ef444422', borderWidth: 2, borderColor: locationStatus.verified ? '#22c55e' : '#ef4444', alignItems: 'center', justifyContent: 'center' }}>
-                    <Text style={{ fontSize: 16 }}>🎯</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <View
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: 12,
+                      backgroundColor: locationStatus.verified
+                        ? (isDarkMode ? 'rgba(16,185,129,0.16)' : '#ecfdf5')
+                        : (isDarkMode ? 'rgba(239,68,68,0.16)' : '#fef2f2'),
+                      borderWidth: 1,
+                      borderColor: locationStatus.verified
+                        ? (isDarkMode ? 'rgba(52,211,153,0.4)' : '#a7f3d0')
+                        : (isDarkMode ? 'rgba(248,113,113,0.4)' : '#fecaca'),
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <SettingsVectorIcon
+                      name="mappin"
+                      color={locationStatus.verified ? '#10b981' : '#ef4444'}
+                      size={20}
+                    />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={{ fontSize: 13, fontWeight: 'bold', color: theme.text }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: theme.text }}>
                         Whiteswan TV LLP Office
                       </Text>
-                      <View style={{ backgroundColor: '#6366f122', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                        <Text style={{ fontSize: 9, fontWeight: 'bold', color: '#818cf8' }}>⭕ 100m ZONE</Text>
+                      <View style={{ backgroundColor: isDarkMode ? 'rgba(99,102,241,0.18)' : '#eef2ff', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
+                        <Text style={{ fontSize: 9, fontWeight: '800', color: isDarkMode ? '#a5b4fc' : '#4f46e5', letterSpacing: 0.4 }}>100m ZONE</Text>
                       </View>
                     </View>
-                    <Text style={{ fontSize: 11, color: theme.textSub, marginTop: 2 }}>
-                      10.0279° N • 76.3166° E ({locationStatus.statusText})
+                    <Text numberOfLines={2} style={{ fontSize: 11, color: theme.textSub, marginTop: 3, lineHeight: 15 }}>
+                      10.0279° N, 76.3166° E • {locationStatus.statusText}
                     </Text>
                   </View>
-                  <View style={{ backgroundColor: locationStatus.verified ? '#14532d' : '#7f1d1d', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
-                    <Text style={{ fontSize: 10, color: locationStatus.verified ? '#4ade80' : '#fca5a5', fontWeight: 'bold' }}>
-                      {locationStatus.verified ? 'Verified Zone' : 'Outside Zone'}
+                  <View
+                    style={{
+                      backgroundColor: locationStatus.verified
+                        ? (isDarkMode ? 'rgba(16,185,129,0.18)' : '#dcfce7')
+                        : (isDarkMode ? 'rgba(239,68,68,0.18)' : '#fee2e2'),
+                      paddingHorizontal: 9,
+                      paddingVertical: 5,
+                      borderRadius: 10,
+                    }}
+                  >
+                    <Text style={{ fontSize: 10, color: locationStatus.verified ? (isDarkMode ? '#34d399' : '#15803d') : (isDarkMode ? '#f87171' : '#b91c1c'), fontWeight: '700' }}>
+                      {locationStatus.verified ? 'Inside Zone' : 'Outside Zone'}
                     </Text>
                   </View>
                 </View>
               </TouchableOpacity>
 
-              <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                  <Text style={[styles.cardTitle, { color: theme.text, marginBottom: 0 }]}>Current Shift Status</Text>
+              {/* Shift Action Card */}
+              <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border, borderRadius: 20, padding: 16, marginBottom: 14 }]}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                  <Text style={[styles.cardTitle, { color: theme.text, marginBottom: 0, fontSize: 16 }]}>Shift Action</Text>
                   {isCurrentFaceEnrolled() ? (
                     <TouchableOpacity
                       activeOpacity={0.8}
                       onPress={handleOpenFaceEnrollModal}
-                      style={{ backgroundColor: '#05966922', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, borderWidth: 1, borderColor: '#34d39944', flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                      style={{
+                        backgroundColor: isDarkMode ? 'rgba(16,185,129,0.15)' : '#ecfdf5',
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 12,
+                        borderWidth: 1,
+                        borderColor: isDarkMode ? 'rgba(52,211,153,0.4)' : '#a7f3d0',
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 5,
+                      }}
                     >
-                      <Text style={{ fontSize: 10, color: '#34d399', fontWeight: 'bold' }}>🛡️ Face ID Active</Text>
+                      <SettingsVectorIcon name="shield" color={isDarkMode ? '#34d399' : '#059669'} size={13} />
+                      <Text style={{ fontSize: 11, color: isDarkMode ? '#34d399' : '#059669', fontWeight: '700' }}>Face ID Active</Text>
                     </TouchableOpacity>
                   ) : (
                     <TouchableOpacity
                       activeOpacity={0.8}
                       onPress={handleOpenFaceEnrollModal}
-                      style={{ backgroundColor: '#6366f122', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, borderWidth: 1, borderColor: '#818cf855', flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                      style={{
+                        backgroundColor: isDarkMode ? 'rgba(99,102,241,0.16)' : '#eef2ff',
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 12,
+                        borderWidth: 1,
+                        borderColor: isDarkMode ? 'rgba(129,140,248,0.4)' : '#c7d2fe',
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 5,
+                      }}
                     >
-                      <Text style={{ fontSize: 10, color: '#818cf8', fontWeight: 'bold' }}>📷 Open Camera & Capture Face</Text>
+                      <SettingsVectorIcon name="camera" color={isDarkMode ? '#a5b4fc' : '#4f46e5'} size={13} />
+                      <Text style={{ fontSize: 11, color: isDarkMode ? '#a5b4fc' : '#4f46e5', fontWeight: '700' }}>Capture Face ID</Text>
                     </TouchableOpacity>
                   )}
                 </View>
 
-                <Text style={[styles.statusBadge, clockedIn ? styles.statusActive : styles.statusInactive]}>
-                  {clockedIn ? 'CLOCKED IN' : 'NOT CLOCKED IN'}
-                </Text>
-
                 <TouchableOpacity
-                  style={[styles.clockButton, clockedIn ? styles.clockButtonOut : styles.clockButtonIn]}
+                  activeOpacity={0.85}
+                  style={{
+                    backgroundColor: clockedIn ? '#ef4444' : '#10b981',
+                    borderRadius: 16,
+                    paddingVertical: 15,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    shadowColor: clockedIn ? '#ef4444' : '#10b981',
+                    shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.28,
+                    shadowRadius: 8,
+                    elevation: 4,
+                  }}
                   onPress={handleClockToggle}
                   disabled={loading}
                 >
                   {loading ? (
                     <ActivityIndicator color="#fff" />
                   ) : (
-                    <Text style={styles.clockButtonText}>
-                      {clockedIn ? 'CLOCK OUT' : 'CLOCK IN'}
-                    </Text>
+                    <>
+                      <SettingsVectorIcon name="clock" color="#ffffff" size={19} />
+                      <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: '800', letterSpacing: 0.6 }}>
+                        {clockedIn ? 'CLOCK OUT' : 'CLOCK IN'}
+                      </Text>
+                    </>
                   )}
                 </TouchableOpacity>
               </View>
 
-              <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
-                <Text style={[styles.cardTitle, { color: theme.text }]}>Attendance History</Text>
+              {/* Attendance History Card */}
+              <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border, borderRadius: 20, padding: 16 }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+                  <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: isDarkMode ? 'rgba(99,102,241,0.16)' : '#eef2ff', alignItems: 'center', justifyContent: 'center' }}>
+                    <SettingsVectorIcon name="clock" color="#6366f1" size={18} />
+                  </View>
+                  <Text style={[styles.cardTitle, { color: theme.text, marginBottom: 0, fontSize: 16 }]}>Attendance History</Text>
+                </View>
+
                 {attendanceLogs.length === 0 ? (
                   <Text style={[styles.emptyText, { color: theme.textSub }]}>No attendance records found.</Text>
                 ) : (
                   attendanceLogs.map((log, index) => (
-                    <View key={log._id || index} style={[styles.listRow, { borderBottomColor: theme.border }]}>
-                      <View>
-                        <Text style={[styles.itemTitle, { color: theme.text }]}>{formatDate(log.date || log.createdAt)}</Text>
-                        <Text style={[styles.itemSub, { color: theme.textSub }]}>In: {formatTime(log.clockIn, log.createdAt)}</Text>
+                    <View
+                      key={log._id || index}
+                      style={[
+                        styles.listRow,
+                        {
+                          borderBottomColor: theme.border,
+                          borderBottomWidth: index < attendanceLogs.length - 1 ? 1 : 0,
+                          paddingVertical: 12,
+                        },
+                      ]}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.itemTitle, { color: theme.text, fontWeight: '700' }]}>{formatDate(log.date || log.createdAt)}</Text>
+                        <Text style={[styles.itemSub, { color: '#10b981', marginTop: 3, fontWeight: '600' }]}>
+                          In: {formatTime(log.clockIn, log.createdAt)}
+                        </Text>
                       </View>
-                      <Text style={[styles.itemSub, { color: theme.textSub }]}>Out: {formatTime(log.clockOut, log.updatedAt)}</Text>
+                      <View
+                        style={{
+                          backgroundColor: isDarkMode ? 'rgba(255,255,255,0.05)' : '#f8fafc',
+                          borderWidth: 1,
+                          borderColor: theme.border,
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: 10,
+                        }}
+                      >
+                        <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '600' }}>
+                          Out: {formatTime(log.clockOut, log.updatedAt)}
+                        </Text>
+                      </View>
                     </View>
                   ))
                 )}
@@ -3346,7 +4349,7 @@ function AppContent() {
           user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'hr' ? (
             <View>
               <Text style={[styles.sectionHeader, { color: theme.text }]}>Leave Management</Text>
-              
+
               <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
                 <Text style={[styles.cardTitle, { color: theme.text }]}>Employee Leave Requests</Text>
                 {allLeaveRequests.length === 0 ? (
@@ -3364,10 +4367,10 @@ function AppContent() {
                             <Text style={[styles.itemSub, { color: theme.textSub, fontSize: 11 }]}>{dept}</Text>
                           </View>
                           <Text style={[
-                            styles.badgeText, 
-                            leave.status === 'Approved' ? styles.statusActive : 
-                            leave.status === 'Rejected' ? styles.statusInactive : 
-                            styles.statusPending
+                            styles.badgeText,
+                            leave.status === 'Approved' ? styles.statusActive :
+                              leave.status === 'Rejected' ? styles.statusInactive :
+                                styles.statusPending
                           ]}>
                             {leave.status || 'Pending'}
                           </Text>
@@ -3440,31 +4443,165 @@ function AppContent() {
             </View>
           ) : (
             <View>
-              <View style={styles.rowHeader}>
-                <Text style={[styles.sectionHeader, { color: theme.text }]}>Leave Requests</Text>
-                <TouchableOpacity style={styles.smallPrimaryButton} onPress={() => setLeaveModalVisible(true)}>
-                  <Text style={styles.smallButtonText}>+ Apply</Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                <View>
+                  <Text style={[styles.sectionHeader, { color: theme.text, marginBottom: 2, fontSize: 22, fontWeight: '800', letterSpacing: -0.4 }]}>
+                    Leave Requests
+                  </Text>
+                  <Text style={{ fontSize: 12, color: theme.textSub }}>Track & manage your leave history</Text>
+                </View>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  style={{
+                    backgroundColor: '#4f46e5',
+                    paddingHorizontal: 16,
+                    paddingVertical: 10,
+                    borderRadius: 14,
+                    shadowColor: '#4f46e5',
+                    shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.25,
+                    shadowRadius: 8,
+                    elevation: 4,
+                  }}
+                  onPress={() => setLeaveModalVisible(true)}
+                >
+                  <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '700' }}>+ Apply</Text>
                 </TouchableOpacity>
               </View>
 
-              <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
-                {leaveRequests.length === 0 ? (
-                  <Text style={[styles.emptyText, { color: theme.textSub }]}>No leave requests submitted yet.</Text>
-                ) : (
-                  sortLeavesDesc(leaveRequests).map((leave, index) => (
-                    <View key={leave._id || index} style={[styles.listRow, { borderBottomColor: theme.border }]}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.itemTitle, { color: theme.text }]}>{leave.leaveType || 'Casual Leave'}</Text>
-                        <Text style={[styles.itemSub, { color: theme.textSub }]}>{leave.reason || 'Personal Work'}</Text>
-                        <Text style={[styles.itemDate, { color: theme.textSub }]}>{formatDate(leave.startDate)} to {formatDate(leave.endDate)}</Text>
-                      </View>
-                      <Text style={[styles.badgeText, leave.status === 'Approved' ? styles.statusActive : leave.status === 'Rejected' ? styles.statusInactive : styles.statusPending]}>
-                        {leave.status || 'Pending'}
-                      </Text>
-                    </View>
-                  ))
-                )}
+              {/* Quick Leave Summary Strip */}
+              <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
+                {[
+                  {
+                    label: 'Approved',
+                    count: leaveRequests.filter((l) => l.status === 'Approved').length,
+                    color: '#10b981',
+                    bg: isDarkMode ? 'rgba(16,185,129,0.12)' : '#ecfdf5',
+                    border: isDarkMode ? 'rgba(52,211,153,0.3)' : '#a7f3d0',
+                  },
+                  {
+                    label: 'Pending',
+                    count: leaveRequests.filter((l) => !l.status || l.status === 'Pending').length,
+                    color: '#f59e0b',
+                    bg: isDarkMode ? 'rgba(245,158,11,0.12)' : '#fffbeb',
+                    border: isDarkMode ? 'rgba(251,191,36,0.3)' : '#fde68a',
+                  },
+                  {
+                    label: 'Total',
+                    count: leaveRequests.length,
+                    color: '#6366f1',
+                    bg: isDarkMode ? 'rgba(99,102,241,0.12)' : '#eef2ff',
+                    border: isDarkMode ? 'rgba(129,140,248,0.3)' : '#c7d2fe',
+                  },
+                ].map((stat) => (
+                  <View
+                    key={stat.label}
+                    style={{
+                      flex: 1,
+                      backgroundColor: stat.bg,
+                      borderColor: stat.border,
+                      borderWidth: 1,
+                      borderRadius: 14,
+                      paddingVertical: 10,
+                      alignItems: 'center',
+                    }}
+                  >
+                    <Text style={{ fontSize: 18, fontWeight: '800', color: stat.color }}>{stat.count}</Text>
+                    <Text style={{ fontSize: 11, fontWeight: '600', color: theme.textSub, marginTop: 1 }}>{stat.label}</Text>
+                  </View>
+                ))}
               </View>
+
+              {leaveRequests.length === 0 ? (
+                <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border, borderRadius: 18, padding: 28, alignItems: 'center' }]}>
+                  <SettingsVectorIcon name="leaves" color={theme.textSub} size={28} />
+                  <Text style={[styles.emptyText, { color: theme.textSub, marginTop: 8 }]}>No leave requests submitted yet.</Text>
+                </View>
+              ) : (
+                <View style={{ gap: 10 }}>
+                  {sortLeavesDesc(leaveRequests).map((leave, index) => {
+                    const lt = (leave.leaveType || 'Casual Leave').toLowerCase();
+                    const cat = lt.includes('week')
+                      ? { code: 'WO', color: '#64748b', bg: isDarkMode ? 'rgba(148,163,184,0.16)' : '#f1f5f9', border: isDarkMode ? 'rgba(148,163,184,0.3)' : '#cbd5e1' }
+                      : lt.includes('half')
+                        ? { code: 'HD', color: '#eab308', bg: isDarkMode ? 'rgba(234,179,8,0.16)' : '#fefce8', border: isDarkMode ? 'rgba(250,204,21,0.35)' : '#fef08a' }
+                        : lt.includes('sick') || lt.includes('medical')
+                          ? { code: 'SL', color: '#06b6d4', bg: isDarkMode ? 'rgba(6,182,212,0.16)' : '#ecfeff', border: isDarkMode ? 'rgba(34,211,238,0.35)' : '#a5f3fc' }
+                          : lt.includes('paid') || lt.includes('annual')
+                            ? { code: 'PL', color: '#8b5cf6', bg: isDarkMode ? 'rgba(139,92,246,0.16)' : '#f5f3ff', border: isDarkMode ? 'rgba(167,139,250,0.35)' : '#ddd6fe' }
+                            : { code: 'CL', color: '#f97316', bg: isDarkMode ? 'rgba(249,115,22,0.16)' : '#fff7ed', border: isDarkMode ? 'rgba(251,146,60,0.35)' : '#fed7aa' };
+
+                    const st = leave.status || 'Pending';
+                    const stStyle =
+                      st === 'Approved'
+                        ? { color: isDarkMode ? '#34d399' : '#059669', bg: isDarkMode ? 'rgba(16,185,129,0.16)' : '#ecfdf5', border: isDarkMode ? 'rgba(52,211,153,0.35)' : '#a7f3d0' }
+                        : st === 'Rejected'
+                          ? { color: isDarkMode ? '#f87171' : '#dc2626', bg: isDarkMode ? 'rgba(239,68,68,0.16)' : '#fef2f2', border: isDarkMode ? 'rgba(248,113,113,0.35)' : '#fecaca' }
+                          : { color: isDarkMode ? '#fbbf24' : '#d97706', bg: isDarkMode ? 'rgba(245,158,11,0.16)' : '#fffbeb', border: isDarkMode ? 'rgba(251,191,36,0.35)' : '#fde68a' };
+
+                    return (
+                      <View
+                        key={leave._id || index}
+                        style={[
+                          styles.card,
+                          {
+                            backgroundColor: theme.cardBg,
+                            borderColor: theme.border,
+                            borderRadius: 18,
+                            padding: 14,
+                            marginBottom: 0,
+                          },
+                        ]}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                          <View
+                            style={{
+                              width: 42,
+                              height: 42,
+                              borderRadius: 12,
+                              backgroundColor: cat.bg,
+                              borderWidth: 1,
+                              borderColor: cat.border,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <Text style={{ fontSize: 12, fontWeight: '800', color: cat.color }}>{cat.code}</Text>
+                          </View>
+
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 15, fontWeight: '700', color: theme.text }}>
+                              {leave.leaveType || 'Casual Leave'}
+                            </Text>
+                            <Text numberOfLines={1} style={{ fontSize: 12, color: theme.textSub, marginTop: 2 }}>
+                              {leave.reason || 'Personal Work'}
+                            </Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 5 }}>
+                              <SettingsVectorIcon name="leaves" color={theme.textSub} size={12} />
+                              <Text style={{ fontSize: 11, fontWeight: '600', color: theme.textSub }}>
+                                {formatDate(leave.startDate)}{leave.endDate && leave.endDate !== leave.startDate ? ` - ${formatDate(leave.endDate)}` : ''}
+                              </Text>
+                            </View>
+                          </View>
+
+                          <View
+                            style={{
+                              backgroundColor: stStyle.bg,
+                              borderWidth: 1,
+                              borderColor: stStyle.border,
+                              paddingHorizontal: 10,
+                              paddingVertical: 5,
+                              borderRadius: 10,
+                            }}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: stStyle.color }}>{st}</Text>
+                          </View>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
             </View>
           )
         )}
@@ -3473,7 +4610,7 @@ function AppContent() {
           user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'hr' ? (
             <View>
               <Text style={[styles.sectionHeader, { color: theme.text }]}>Salary Management</Text>
-              
+
               <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
                 <Text style={[styles.cardTitle, { color: theme.text }]}>Employee Payroll - {new Date().toLocaleString('default', { month: 'long', year: 'numeric' })}</Text>
                 {employees.length === 0 ? (
@@ -3485,9 +4622,9 @@ function AppContent() {
                       const id = p.employeeId?._id || p.employeeId;
                       return id === emp._id && p.month === currentMonth;
                     });
-                    
+
                     const baseSalaryVal = emp.salary || 40000;
-                    
+
                     return (
                       <View key={emp._id || index} style={[styles.listRow, { borderBottomColor: theme.border, paddingVertical: 12, flexDirection: 'column', alignItems: 'flex-start' }]}>
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
@@ -3496,10 +4633,10 @@ function AppContent() {
                             <Text style={[styles.itemSub, { color: theme.textSub, fontSize: 11 }]}>{emp.position} • {emp.department} • {emp.employmentType || 'Full-Time'}</Text>
                           </View>
                           <Text style={[
-                            styles.badgeText, 
-                            payroll?.status === 'Paid' ? styles.statusActive : 
-                            payroll?.status === 'Pending' ? styles.statusPending : 
-                            styles.statusInactive
+                            styles.badgeText,
+                            payroll?.status === 'Paid' ? styles.statusActive :
+                              payroll?.status === 'Pending' ? styles.statusPending :
+                                styles.statusInactive
                           ]}>
                             {payroll ? payroll.status.toUpperCase() : 'NOT RUN'}
                           </Text>
@@ -3546,8 +4683,8 @@ function AppContent() {
                               style={{
                                 backgroundColor: '#6366f1',
                                 paddingHorizontal: 12,
-                                  paddingVertical: 6,
-                                  borderRadius: 6,
+                                paddingVertical: 6,
+                                borderRadius: 6,
                               }}
                               onPress={() => {
                                 setSelectedEmpForPayroll(emp);
@@ -3804,557 +4941,676 @@ function AppContent() {
 
         {activeTab === 'settings' && (
           <View>
-            <Text style={[styles.sectionHeader, { color: theme.text }]}>Settings</Text>
-            <Text style={{ color: theme.textSub, fontSize: 13, marginBottom: 16 }}>
-              Manage your system preferences and configurations
-            </Text>
+            {settingsView === 'menu' && (
+              <View>
+                {/* Modern Profile Banner Header (matching reference UI) */}
+                <View
+                  style={{
+                    backgroundColor: '#4f46e5',
+                    borderRadius: 24,
+                    paddingHorizontal: 22,
+                    paddingVertical: 26,
+                    minHeight: 168,
+                    marginTop: 14,
+                    marginBottom: 16,
+                    overflow: 'hidden',
+                    position: 'relative',
+                    shadowColor: '#4f46e5',
+                    shadowOffset: { width: 0, height: 6 },
+                    shadowOpacity: 0.25,
+                    shadowRadius: 12,
+                    elevation: 6,
+                  }}
+                >
+                  <View
+                    style={{
+                      position: 'absolute',
+                      right: -32,
+                      top: -32,
+                      width: 148,
+                      height: 148,
+                      borderRadius: 74,
+                      backgroundColor: 'rgba(255,255,255,0.10)',
+                    }}
+                  />
+                  <Text style={{ color: 'rgba(255,255,255,0.92)', fontSize: 18, fontWeight: '700', marginBottom: 18 }}>
+                    Profile
+                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+                    <View
+                      style={{
+                        width: 76,
+                        height: 76,
+                        borderRadius: 38,
+                        borderWidth: 3,
+                        borderColor: '#ffffff',
+                        backgroundColor: 'rgba(255,255,255,0.2)',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {user?.faceImage ? (
+                        <Image source={{ uri: user.faceImage }} style={{ width: '100%', height: '100%', resizeMode: 'cover' }} />
+                      ) : (
+                        <Text style={{ color: '#ffffff', fontSize: 26, fontWeight: '800' }}>
+                          {(user?.name || 'U').split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase()}
+                        </Text>
+                      )}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: '#ffffff', fontSize: 22, fontWeight: '800', letterSpacing: -0.3 }}>
+                        {formatName(user?.name) || 'Employee'}
+                      </Text>
+                      <Text style={{ color: 'rgba(255,255,255,0.88)', fontSize: 14, marginTop: 3 }}>
+                        {user?.department || 'Department'} • {user?.position || 'Staff'}
+                      </Text>
+                      <Text style={{ color: 'rgba(255,255,255,0.78)', fontSize: 12, fontWeight: '600', marginTop: 3 }}>
+                        {user?.employeeCode || (user?._id ? `WTN-${user._id.substring(0, 6).toUpperCase()}` : 'WTN 025')}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
 
-            {/* Segmented Sub-Tabs */}
-            {user?.role === 'superadmin' ? (
-              // Superadmin: 6 tabs
-              <View
-                style={{
-                  flexDirection: 'row',
-                  flexWrap: 'wrap',
-                  gap: 6,
-                  borderRadius: 12,
-                  padding: 4,
-                  backgroundColor: theme.inputBg,
-                  borderWidth: 1,
-                  borderColor: theme.border,
-                  marginBottom: 20,
-                }}
-              >
-                {['general', 'notifications', 'security', 'company', 'integrations', 'backup'].map((tab) => (
-                  <TouchableOpacity
-                    key={tab}
-                    style={[
-                      styles.segmentedPill,
-                      { flex: 1, minWidth: '30%' },
-                      settingsTab === tab && styles.segmentedPillActive,
-                    ]}
-                    onPress={() => setSettingsTab(tab as any)}
-                  >
-                    <Text style={[styles.segmentedText, settingsTab === tab ? styles.segmentedTextActive : { color: theme.textSub }]}>
-                      {tab.charAt(0).toUpperCase() + tab.slice(1)}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            ) : (
-              // Employee / HR / Admin: 3 tabs — fill full width equally
-              <View style={{
-                flexDirection: 'row',
-                borderRadius: 12,
-                padding: 4,
-                backgroundColor: theme.inputBg,
-                borderWidth: 1,
-                borderColor: theme.border,
-                marginBottom: 20,
-              }}>
-                {['general', 'notifications', 'security'].map((tab) => (
-                  <TouchableOpacity
-                    key={tab}
-                    style={[
-                      styles.segmentedPill,
-                      { flex: 1 },
-                      settingsTab === tab && styles.segmentedPillActive,
-                    ]}
-                    onPress={() => setSettingsTab(tab as any)}
-                  >
-                    <Text style={[styles.segmentedText, settingsTab === tab ? styles.segmentedTextActive : { color: theme.textSub }]}>
-                      {tab.charAt(0).toUpperCase() + tab.slice(1)}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                {/* Account Settings Menu List (matching reference UI) */}
+                <View
+                  style={[
+                    styles.card,
+                    {
+                      backgroundColor: theme.cardBg,
+                      borderColor: theme.border,
+                      borderRadius: 20,
+                      paddingHorizontal: 18,
+                      paddingVertical: 14,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: theme.textSub, fontSize: 12, fontWeight: '700', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.6 }}>
+                    Account Settings
+                  </Text>
+
+                  {[
+                    { icon: 'personal', color: '#6366f1', bg: isDarkMode ? 'rgba(99,102,241,0.16)' : '#eef2ff', title: 'Personal Information', onPress: () => setSettingsView('personal') },
+                    { icon: 'security', color: '#0ea5e9', bg: isDarkMode ? 'rgba(14,165,233,0.16)' : '#e0f2fe', title: 'Password & Security', onPress: () => { setSettingsTab('security'); setSettingsView('subtab'); } },
+                    { icon: 'general', color: '#10b981', bg: isDarkMode ? 'rgba(16,185,129,0.16)' : '#d1fae5', title: 'System Preferences', onPress: () => { setSettingsTab('general'); setSettingsView('subtab'); } },
+                    { icon: 'notifications', color: '#f59e0b', bg: isDarkMode ? 'rgba(245,158,11,0.16)' : '#fef3c7', title: 'Notifications', onPress: () => { setSettingsTab('notifications'); setSettingsView('subtab'); } },
+                    ...(user?.role === 'superadmin'
+                      ? [
+                        { icon: 'company', color: '#8b5cf6', bg: isDarkMode ? 'rgba(139,92,246,0.16)' : '#ede9fe', title: 'Company Settings', onPress: () => { setSettingsTab('company'); setSettingsView('subtab'); } },
+                        { icon: 'integrations', color: '#ec4899', bg: isDarkMode ? 'rgba(236,72,153,0.16)' : '#fce7f3', title: 'Integrations', onPress: () => { setSettingsTab('integrations'); setSettingsView('subtab'); } },
+                        { icon: 'backup', color: '#14b8a6', bg: isDarkMode ? 'rgba(20,184,166,0.16)' : '#ccfbf1', title: 'Backup & Data', onPress: () => { setSettingsTab('backup'); setSettingsView('subtab'); } },
+                      ]
+                      : []),
+                  ].map((item, idx, arr) => (
+                    <TouchableOpacity
+                      key={item.title}
+                      activeOpacity={0.7}
+                      onPress={item.onPress}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        paddingVertical: 13,
+                        borderBottomWidth: idx < arr.length - 1 ? 1 : 0,
+                        borderBottomColor: 'rgba(148,163,184,0.16)',
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                        <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: item.bg, alignItems: 'center', justifyContent: 'center' }}>
+                          <SettingsVectorIcon name={item.icon} color={item.color} size={18} />
+                        </View>
+                        <Text style={{ color: theme.text, fontSize: 15, fontWeight: '600' }}>{item.title}</Text>
+                      </View>
+                      <SettingsVectorIcon name="chevron" color={theme.textSub} size={16} />
+                    </TouchableOpacity>
+                  ))}
+
+                  <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(148,163,184,0.18)', marginTop: 6, paddingTop: 6 }}>
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={handleLogout}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 }}
+                    >
+                      <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: isDarkMode ? 'rgba(239,68,68,0.16)' : '#fee2e2', alignItems: 'center', justifyContent: 'center' }}>
+                        <SettingsVectorIcon name="logout" color="#ef4444" size={18} />
+                      </View>
+                      <Text style={{ color: '#ef4444', fontSize: 15, fontWeight: '700' }}>Log Out</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
               </View>
             )}
 
-            {/* SUB-TAB 1: GENERAL */}
-            {settingsTab === 'general' && (
-              <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
-                <Text style={[styles.cardTitle, { color: theme.text }]}>⚙️ System Preferences</Text>
+            {settingsView === 'subtab' && (
+              <>
+                {/* SUB-TAB 1: GENERAL */}
+                {settingsTab === 'general' && (
+                  <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border, borderRadius: 18, padding: 18, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 }]}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+                      <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: isDarkMode ? 'rgba(99,102,241,0.18)' : '#eef2ff', alignItems: 'center', justifyContent: 'center' }}>
+                        <Text style={{ fontSize: 16 }}>⚙️</Text>
+                      </View>
+                      <View>
+                        <Text style={[styles.cardTitle, { color: theme.text, marginBottom: 0, fontSize: 16 }]}>System Preferences</Text>
+                        <Text style={{ color: theme.textSub, fontSize: 11 }}>Display, region & app version</Text>
+                      </View>
+                    </View>
 
-                <View style={[styles.salaryRow, { borderBottomColor: theme.border }]}>
-                  <Text style={[styles.salaryLabel, { color: theme.textSub }]}>Timezone:</Text>
-                  <Text style={[styles.salaryValue, { color: theme.text }]}>India Standard Time (IST, UTC+5:30)</Text>
-                </View>
+                    <View style={[styles.salaryRow, { borderBottomColor: 'rgba(148,163,184,0.18)', paddingVertical: 12 }]}>
+                      <Text style={[styles.salaryLabel, { color: theme.textSub, fontSize: 13 }]}>Timezone</Text>
+                      <Text style={[styles.salaryValue, { color: theme.text, fontSize: 13, fontWeight: '600' }]}>IST (UTC+5:30)</Text>
+                    </View>
 
-                <View style={[styles.salaryRow, { borderBottomColor: theme.border }]}>
-                  <Text style={[styles.salaryLabel, { color: theme.textSub }]}>Language:</Text>
-                  <Text style={[styles.salaryValue, { color: theme.text }]}>English</Text>
-                </View>
+                    <View style={[styles.salaryRow, { borderBottomColor: 'rgba(148,163,184,0.18)', paddingVertical: 12 }]}>
+                      <Text style={[styles.salaryLabel, { color: theme.textSub, fontSize: 13 }]}>Language</Text>
+                      <Text style={[styles.salaryValue, { color: theme.text, fontSize: 13, fontWeight: '600' }]}>English</Text>
+                    </View>
 
-                <View style={[styles.salaryRow, { borderBottomColor: theme.border }]}>
-                  <Text style={[styles.salaryLabel, { color: theme.textSub }]}>Date Format:</Text>
-                  <Text style={[styles.salaryValue, { color: theme.text }]}>MM / DD / YYYY</Text>
-                </View>
+                    <View style={[styles.salaryRow, { borderBottomColor: 'rgba(148,163,184,0.18)', paddingVertical: 12 }]}>
+                      <Text style={[styles.salaryLabel, { color: theme.textSub, fontSize: 13 }]}>Date Format</Text>
+                      <Text style={[styles.salaryValue, { color: theme.text, fontSize: 13, fontWeight: '600' }]}>MM / DD / YYYY</Text>
+                    </View>
 
-                <View style={[styles.salaryRow, { borderBottomColor: theme.border, alignItems: 'center' }]}>
-                  <Text style={[styles.salaryLabel, { color: theme.text }]}>{isDarkMode ? '🌙 Dark Mode Active' : '☀️ Light Mode Active'}</Text>
-                  <Switch value={isDarkMode} onValueChange={toggleTheme} trackColor={{ false: '#cbd5e1', true: '#6366f1' }} />
-                </View>
+                    <View style={[styles.salaryRow, { borderBottomColor: 'rgba(148,163,184,0.18)', alignItems: 'center', paddingVertical: 12 }]}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <View style={{ width: 30, height: 30, borderRadius: 8, backgroundColor: isDarkMode ? 'rgba(250,204,21,0.15)' : '#fef9c3', alignItems: 'center', justifyContent: 'center' }}>
+                          <Text style={{ fontSize: 14 }}>{isDarkMode ? '🌙' : '☀️'}</Text>
+                        </View>
+                        <Text style={[styles.salaryLabel, { color: theme.text, fontWeight: '600', fontSize: 13 }]}>
+                          {isDarkMode ? 'Dark Mode' : 'Light Mode'}
+                        </Text>
+                      </View>
+                      <Switch value={isDarkMode} onValueChange={toggleTheme} trackColor={{ false: '#cbd5e1', true: '#6366f1' }} />
+                    </View>
 
-                <View style={[styles.salaryRow, { borderBottomColor: theme.border, alignItems: 'center', marginVertical: 4 }]}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.salaryLabel, { color: theme.text, fontWeight: '700' }]}>⏰ Time Display Format</Text>
-                    <Text style={{ fontSize: 11, color: theme.textSub, marginTop: 2 }}>
-                      {is24HourFormat ? '24-Hour Format (e.g. 18:35)' : '12-Hour AM/PM (e.g. 6:35 PM)'}
-                    </Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <TouchableOpacity
-                      style={{
-                        backgroundColor: !is24HourFormat ? '#6366f1' : 'transparent',
-                        paddingHorizontal: 12,
-                        paddingVertical: 6,
-                        borderRadius: 8,
-                        borderWidth: 1,
-                        borderColor: !is24HourFormat ? '#6366f1' : theme.border,
-                      }}
-                      onPress={() => toggleTimeFormat(false)}
-                    >
-                      <Text style={{ color: !is24HourFormat ? '#ffffff' : theme.textSub, fontSize: 12, fontWeight: 'bold' }}>12H</Text>
-                    </TouchableOpacity>
+                    <View style={[styles.salaryRow, { borderBottomColor: 'rgba(148,163,184,0.18)', alignItems: 'center', paddingVertical: 12 }]}>
+                      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <View style={{ width: 30, height: 30, borderRadius: 8, backgroundColor: isDarkMode ? 'rgba(16,185,129,0.15)' : '#ecfdf5', alignItems: 'center', justifyContent: 'center' }}>
+                          <Text style={{ fontSize: 14 }}>⏰</Text>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.salaryLabel, { color: theme.text, fontWeight: '600', fontSize: 13 }]}>Time Format</Text>
+                          <Text style={{ fontSize: 11, color: theme.textSub, marginTop: 1 }}>
+                            {is24HourFormat ? '24-Hour (e.g. 18:35)' : '12-Hour AM/PM (e.g. 6:35 PM)'}
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: theme.inputBg, padding: 3, borderRadius: 10, borderWidth: 1, borderColor: theme.border }}>
+                        <TouchableOpacity
+                          style={{
+                            backgroundColor: !is24HourFormat ? '#6366f1' : 'transparent',
+                            paddingHorizontal: 12,
+                            paddingVertical: 6,
+                            borderRadius: 8,
+                          }}
+                          onPress={() => toggleTimeFormat(false)}
+                        >
+                          <Text style={{ color: !is24HourFormat ? '#ffffff' : theme.textSub, fontSize: 12, fontWeight: '700' }}>12H</Text>
+                        </TouchableOpacity>
 
-                    <TouchableOpacity
-                      style={{
-                        backgroundColor: is24HourFormat ? '#6366f1' : 'transparent',
-                        paddingHorizontal: 12,
-                        paddingVertical: 6,
-                        borderRadius: 8,
-                        borderWidth: 1,
-                        borderColor: is24HourFormat ? '#6366f1' : theme.border,
-                      }}
-                      onPress={() => toggleTimeFormat(true)}
-                    >
-                      <Text style={{ color: is24HourFormat ? '#ffffff' : theme.textSub, fontSize: 12, fontWeight: 'bold' }}>24H</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
+                        <TouchableOpacity
+                          style={{
+                            backgroundColor: is24HourFormat ? '#6366f1' : 'transparent',
+                            paddingHorizontal: 12,
+                            paddingVertical: 6,
+                            borderRadius: 8,
+                          }}
+                          onPress={() => toggleTimeFormat(true)}
+                        >
+                          <Text style={{ color: is24HourFormat ? '#ffffff' : theme.textSub, fontSize: 12, fontWeight: '700' }}>24H</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
 
-                <View style={{ borderBottomWidth: 1, borderBottomColor: theme.border, marginVertical: 12 }} />
-
-                {/* App Version & Updates – single inline row */}
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 }}>
-                  {/* Left: icon + label + version badge */}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-                    <Text style={{ fontSize: 20 }}>📲</Text>
-                    <View>
-                      <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text }}>App Version</Text>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
-                        <Text style={{ fontSize: 11, color: theme.textSub }}>v{MOBILE_APP_VERSION}</Text>
-                        {updateAvailable && (
-                          <View style={{ backgroundColor: '#ef4444', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 }}>
-                            <Text style={{ color: '#fff', fontSize: 9, fontWeight: 'bold' }}>UPDATE</Text>
+                    {/* App Version & Updates – single inline row */}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 14, paddingBottom: 2 }}>
+                      {/* Left: icon + label + version badge */}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                        <View style={{ width: 32, height: 32, borderRadius: 9, backgroundColor: isDarkMode ? 'rgba(99,102,241,0.18)' : '#eef2ff', alignItems: 'center', justifyContent: 'center' }}>
+                          <Text style={{ fontSize: 15 }}>📲</Text>
+                        </View>
+                        <View>
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text }}>App Version</Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                            <Text style={{ fontSize: 11, color: theme.textSub }}>v{MOBILE_APP_VERSION}</Text>
+                            {updateAvailable && (
+                              <View style={{ backgroundColor: '#ef4444', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 }}>
+                                <Text style={{ color: '#fff', fontSize: 9, fontWeight: 'bold' }}>UPDATE</Text>
+                              </View>
+                            )}
                           </View>
-                        )}
+                        </View>
+                      </View>
+
+                      {/* Right: Check Update button */}
+                      <TouchableOpacity
+                        style={{ backgroundColor: '#6366f1', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 }}
+                        onPress={async () => {
+                          try {
+                            const response = await fetch(`${API_URL}/app-update`);
+                            if (!response.ok) {
+                              Alert.alert('Error', 'Failed to reach update server.');
+                              return;
+                            }
+                            const data = await response.json();
+                            setUpdateSettings(data);
+
+                            const serverVersion = data.appVersion || '1.0.0';
+
+                            const isUpdateNeeded = (current: string, latest: string) => {
+                              const cParts = current.split('.').map(Number);
+                              const lParts = latest.split('.').map(Number);
+                              for (let i = 0; i < Math.max(cParts.length, lParts.length); i++) {
+                                const cVal = cParts[i] || 0;
+                                const lVal = lParts[i] || 0;
+                                if (lVal > cVal) return true;
+                                if (lVal < cVal) return false;
+                              }
+                              return false;
+                            };
+
+                            if (data.updateStatus === 'ON' && isUpdateNeeded(MOBILE_APP_VERSION, serverVersion)) {
+                              setUpdateAvailable(true);
+                              setUpdateModalVisible(true);
+                            } else {
+                              setUpdateAvailable(false);
+                              Alert.alert(
+                                '✨ App Up to Date',
+                                `You are running the latest version of the Attendance App (v${MOBILE_APP_VERSION}).`
+                              );
+                            }
+                          } catch (err) {
+                            Alert.alert('Error', 'Failed to check for updates.');
+                          }
+                        }}
+                      >
+                        <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: 'bold' }}>Check Update</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
+
+                {/* SUB-TAB 2: NOTIFICATIONS */}
+                {settingsTab === 'notifications' && (
+                  <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
+                    <Text style={[styles.cardTitle, { color: theme.text }]}>🔔 Notification Preferences</Text>
+
+                    <View style={[styles.salaryRow, { borderBottomColor: theme.border, alignItems: 'center' }]}>
+                      <Text style={[styles.salaryLabel, { color: theme.text }]}>Email Notifications</Text>
+                      <Switch value={emailNotifications} onValueChange={setEmailNotifications} trackColor={{ false: '#cbd5e1', true: '#6366f1' }} />
+                    </View>
+
+                    <View style={[styles.salaryRow, { borderBottomColor: theme.border, alignItems: 'center' }]}>
+                      <Text style={[styles.salaryLabel, { color: theme.text }]}>Mobile Push Notifications</Text>
+                      <Switch
+                        value={pushNotifications}
+                        onValueChange={async (value) => {
+                          if (value) {
+                            const hasPermission = await requestNotificationPermission();
+                            if (hasPermission) {
+                              setPushNotifications(true);
+                              triggerTestNotification("🔔 Push Notifications Active", "You have successfully enabled push notifications.");
+                            } else {
+                              setPushNotifications(false);
+                            }
+                          } else {
+                            setPushNotifications(false);
+                          }
+                        }}
+                        trackColor={{ false: '#cbd5e1', true: '#6366f1' }}
+                      />
+                    </View>
+
+                    <View style={[styles.salaryRow, { borderBottomColor: theme.border, alignItems: 'center' }]}>
+                      <Text style={[styles.salaryLabel, { color: theme.text }]}>Shift Clock-In Reminders</Text>
+                      <Switch
+                        value={clockReminders}
+                        onValueChange={async (value) => {
+                          if (value) {
+                            const hasPermission = await requestNotificationPermission();
+                            if (hasPermission) {
+                              setClockReminders(true);
+                              triggerTestNotification("⏰ Shift Reminder Enabled", "We will remind you to clock in before your shift starts.");
+                            } else {
+                              setClockReminders(false);
+                            }
+                          } else {
+                            setClockReminders(false);
+                          }
+                        }}
+                        trackColor={{ false: '#cbd5e1', true: '#6366f1' }}
+                      />
+                    </View>
+                  </View>
+                )}
+
+                {/* SUB-TAB 3: SECURITY */}
+                {settingsTab === 'security' && (
+                  <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
+                    <Text style={[styles.cardTitle, { color: theme.text }]}>🛡️ Security Preferences</Text>
+
+                    <View style={[styles.salaryRow, { borderBottomColor: theme.border, alignItems: 'center' }]}>
+                      <Text style={[styles.salaryLabel, { color: theme.text }]}>Auto-Logout on Inactivity</Text>
+                      <Switch value={autoLogout} onValueChange={setAutoLogout} trackColor={{ false: '#cbd5e1', true: '#6366f1' }} />
+                    </View>
+
+                    <View style={[styles.salaryRow, { borderBottomColor: theme.border, alignItems: 'center' }]}>
+                      <Text style={[styles.salaryLabel, { color: theme.text }]}>Two-Factor Authentication (2FA)</Text>
+                      <Switch value={twoFactorAuth} onValueChange={setTwoFactorAuth} trackColor={{ false: '#cbd5e1', true: '#6366f1' }} />
+                    </View>
+
+                    <View style={[styles.salaryRow, { borderBottomColor: theme.border, alignItems: 'center' }]}>
+                      <View style={{ flex: 1, paddingRight: 10 }}>
+                        <Text style={[styles.salaryLabel, { color: theme.text }]}>⚡ Quick Face Scan Login</Text>
+                        <Text style={{ fontSize: 11, color: theme.textSub, marginTop: 2 }}>Show one-tap face recognition on sign-in screen</Text>
+                      </View>
+                      <Switch
+                        value={quickFaceScanLoginEnabled}
+                        onValueChange={async (val) => {
+                          setQuickFaceScanLoginEnabled(val);
+                          await AsyncStorage.setItem('quickFaceScanLoginEnabled', val ? 'true' : 'false');
+                          try {
+                            await fetchWithFallback('/company-settings', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ quickFaceScanLoginEnabled: val })
+                            });
+                            triggerTestNotification("⚡ Quick Face Scan", val ? "Quick Face Scan Login enabled on login screen." : "Quick Face Scan Login disabled on login screen.");
+                          } catch (e) { }
+                        }}
+                        trackColor={{ false: '#cbd5e1', true: '#10b981' }}
+                      />
+                    </View>
+                  </View>
+                )}
+
+                {/* SUB-TAB 4: COMPANY (Super Admin Only) */}
+                {settingsTab === 'company' && (
+                  <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
+                    <Text style={[styles.cardTitle, { color: theme.text }]}>🏢 Company Information</Text>
+
+                    <Text style={[styles.label, { color: theme.text, marginTop: 8 }]}>Company Name</Text>
+                    <TextInput
+                      style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
+                      value={companyName}
+                      onChangeText={setCompanyName}
+                    />
+
+                    <Text style={[styles.label, { color: theme.text }]}>Company Email</Text>
+                    <TextInput
+                      style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
+                      value={companyEmail}
+                      onChangeText={setCompanyEmail}
+                      keyboardType="email-address"
+                    />
+
+                    <Text style={[styles.label, { color: theme.text }]}>Company Phone</Text>
+                    <TextInput
+                      style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
+                      value={companyPhone}
+                      onChangeText={setCompanyPhone}
+                      keyboardType="phone-pad"
+                    />
+
+                    <Text style={[styles.label, { color: theme.text }]}>Company Address</Text>
+                    <TextInput
+                      style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
+                      value={companyAddress}
+                      onChangeText={setCompanyAddress}
+                    />
+
+                    <View style={{ borderBottomWidth: 1, borderBottomColor: theme.border, marginVertical: 12 }} />
+
+                    <Text style={[styles.cardTitle, { color: theme.text, fontSize: 16 }]}>⏰ Working Hours</Text>
+                    <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.label, { color: theme.text }]}>Start Time</Text>
+                        <TextInput
+                          style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
+                          value={workStart}
+                          onChangeText={setWorkStart}
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.label, { color: theme.text }]}>End Time</Text>
+                        <TextInput
+                          style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
+                          value={workEnd}
+                          onChangeText={setWorkEnd}
+                        />
+                      </View>
+                    </View>
+
+                    <View style={{ borderBottomWidth: 1, borderBottomColor: theme.border, marginVertical: 12 }} />
+
+                    <Text style={[styles.cardTitle, { color: theme.text, fontSize: 16 }]}>📝 Leave Policies (Days / Year)</Text>
+                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.label, { color: theme.text, fontSize: 11 }]}>Annual Vacation</Text>
+                        <TextInput
+                          style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
+                          value={vacationDays}
+                          onChangeText={setVacationDays}
+                          keyboardType="numeric"
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.label, { color: theme.text, fontSize: 11 }]}>Sick Leave</Text>
+                        <TextInput
+                          style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
+                          value={sickDays}
+                          onChangeText={setSickDays}
+                          keyboardType="numeric"
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.label, { color: theme.text, fontSize: 11 }]}>Personal Leave</Text>
+                        <TextInput
+                          style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
+                          value={personalDays}
+                          onChangeText={setPersonalDays}
+                          keyboardType="numeric"
+                        />
+                      </View>
+                    </View>
+
+                    <TouchableOpacity
+                      style={[styles.loginButton, { marginTop: 16 }]}
+                      onPress={() => Alert.alert('Success', 'Company settings saved successfully.')}
+                    >
+                      <Text style={styles.loginButtonText}>Save Company Settings</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {/* SUB-TAB 5: INTEGRATIONS (Super Admin Only) */}
+                {settingsTab === 'integrations' && (
+                  <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
+                    <Text style={[styles.cardTitle, { color: theme.text }]}>🔌 Third-Party Integrations</Text>
+
+                    {/* Google Workspace */}
+                    <View style={[styles.employeeItem, { backgroundColor: theme.inputBg, borderColor: theme.border, padding: 12, marginBottom: 10 }]}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+                        <View style={{ flex: 1, paddingRight: 10 }}>
+                          <Text style={[styles.employeeName, { color: theme.text, fontSize: 15 }]}>Google Workspace</Text>
+                          <Text style={[styles.employeeEmail, { color: theme.textSub }]}>Email and calendar integration</Text>
+                        </View>
+                        <View style={{ backgroundColor: '#14532d', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
+                          <Text style={{ color: '#4ade80', fontSize: 10, fontWeight: 'bold' }}>Connected</Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* Slack */}
+                    <View style={[styles.employeeItem, { backgroundColor: theme.inputBg, borderColor: theme.border, padding: 12, marginBottom: 10 }]}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+                        <View style={{ flex: 1, paddingRight: 10 }}>
+                          <Text style={[styles.employeeName, { color: theme.text, fontSize: 15 }]}>Slack</Text>
+                          <Text style={[styles.employeeEmail, { color: theme.textSub }]}>Team notifications & communication</Text>
+                        </View>
+                        <TouchableOpacity
+                          style={{ backgroundColor: '#6366f1', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 }}
+                          onPress={() => Alert.alert('Connect', 'Slack connection initiated.')}
+                        >
+                          <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: 'bold' }}>Connect</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+
+                    {/* QuickBooks */}
+                    <View style={[styles.employeeItem, { backgroundColor: theme.inputBg, borderColor: theme.border, padding: 12, marginBottom: 4 }]}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+                        <View style={{ flex: 1, paddingRight: 10 }}>
+                          <Text style={[styles.employeeName, { color: theme.text, fontSize: 15 }]}>QuickBooks</Text>
+                          <Text style={[styles.employeeEmail, { color: theme.textSub }]}>Payroll and accounting integration</Text>
+                        </View>
+                        <TouchableOpacity
+                          style={{ backgroundColor: '#6366f1', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 }}
+                          onPress={() => Alert.alert('Connect', 'QuickBooks connection initiated.')}
+                        >
+                          <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: 'bold' }}>Connect</Text>
+                        </TouchableOpacity>
                       </View>
                     </View>
                   </View>
+                )}
 
-                  {/* Right: Check Update button */}
-                  <TouchableOpacity
-                    style={{ backgroundColor: '#6366f1', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 }}
-                    onPress={async () => {
-                      try {
-                        const response = await fetch(`${API_URL}/app-update`);
-                        if (!response.ok) {
-                          Alert.alert('Error', 'Failed to reach update server.');
-                          return;
-                        }
-                        const data = await response.json();
-                        setUpdateSettings(data);
+                {/* SUB-TAB 6: BACKUP (Super Admin Only) */}
+                {settingsTab === 'backup' && (
+                  <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
+                    <Text style={[styles.cardTitle, { color: theme.text }]}>💾 Data & Backup Management</Text>
 
-                        const serverVersion = data.appVersion || '1.0.0';
-
-                        const isUpdateNeeded = (current: string, latest: string) => {
-                          const cParts = current.split('.').map(Number);
-                          const lParts = latest.split('.').map(Number);
-                          for (let i = 0; i < Math.max(cParts.length, lParts.length); i++) {
-                            const cVal = cParts[i] || 0;
-                            const lVal = lParts[i] || 0;
-                            if (lVal > cVal) return true;
-                            if (lVal < cVal) return false;
-                          }
-                          return false;
-                        };
-
-                        if (data.updateStatus === 'ON' && isUpdateNeeded(MOBILE_APP_VERSION, serverVersion)) {
-                          setUpdateAvailable(true);
-                          setUpdateModalVisible(true);
-                        } else {
-                          setUpdateAvailable(false);
-                          Alert.alert(
-                            '✨ App Up to Date',
-                            `You are running the latest version of the Attendance App (v${MOBILE_APP_VERSION}).`
-                          );
-                        }
-                      } catch (err) {
-                        Alert.alert('Error', 'Failed to check for updates.');
-                      }
-                    }}
-                  >
-                    <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: 'bold' }}>Check Update</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            )}
-
-            {/* SUB-TAB 2: NOTIFICATIONS */}
-            {settingsTab === 'notifications' && (
-              <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
-                <Text style={[styles.cardTitle, { color: theme.text }]}>🔔 Notification Preferences</Text>
-
-                <View style={[styles.salaryRow, { borderBottomColor: theme.border, alignItems: 'center' }]}>
-                  <Text style={[styles.salaryLabel, { color: theme.text }]}>Email Notifications</Text>
-                  <Switch value={emailNotifications} onValueChange={setEmailNotifications} trackColor={{ false: '#cbd5e1', true: '#6366f1' }} />
-                </View>
-
-                <View style={[styles.salaryRow, { borderBottomColor: theme.border, alignItems: 'center' }]}>
-                  <Text style={[styles.salaryLabel, { color: theme.text }]}>Mobile Push Notifications</Text>
-                  <Switch 
-                    value={pushNotifications} 
-                    onValueChange={async (value) => {
-                      if (value) {
-                        const hasPermission = await requestNotificationPermission();
-                        if (hasPermission) {
-                          setPushNotifications(true);
-                          triggerTestNotification("🔔 Push Notifications Active", "You have successfully enabled push notifications.");
-                        } else {
-                          setPushNotifications(false);
-                        }
-                      } else {
-                        setPushNotifications(false);
-                      }
-                    }} 
-                    trackColor={{ false: '#cbd5e1', true: '#6366f1' }} 
-                  />
-                </View>
-
-                <View style={[styles.salaryRow, { borderBottomColor: theme.border, alignItems: 'center' }]}>
-                  <Text style={[styles.salaryLabel, { color: theme.text }]}>Shift Clock-In Reminders</Text>
-                  <Switch 
-                    value={clockReminders} 
-                    onValueChange={async (value) => {
-                      if (value) {
-                        const hasPermission = await requestNotificationPermission();
-                        if (hasPermission) {
-                          setClockReminders(true);
-                          triggerTestNotification("⏰ Shift Reminder Enabled", "We will remind you to clock in before your shift starts.");
-                        } else {
-                          setClockReminders(false);
-                        }
-                      } else {
-                        setClockReminders(false);
-                      }
-                    }} 
-                    trackColor={{ false: '#cbd5e1', true: '#6366f1' }} 
-                  />
-                </View>
-              </View>
-            )}
-
-            {/* SUB-TAB 3: SECURITY */}
-            {settingsTab === 'security' && (
-              <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
-                <Text style={[styles.cardTitle, { color: theme.text }]}>🛡️ Security Preferences</Text>
-
-                <View style={[styles.salaryRow, { borderBottomColor: theme.border, alignItems: 'center' }]}>
-                  <Text style={[styles.salaryLabel, { color: theme.text }]}>Auto-Logout on Inactivity</Text>
-                  <Switch value={autoLogout} onValueChange={setAutoLogout} trackColor={{ false: '#cbd5e1', true: '#6366f1' }} />
-                </View>
-
-                <View style={[styles.salaryRow, { borderBottomColor: theme.border, alignItems: 'center' }]}>
-                  <Text style={[styles.salaryLabel, { color: theme.text }]}>Two-Factor Authentication (2FA)</Text>
-                  <Switch value={twoFactorAuth} onValueChange={setTwoFactorAuth} trackColor={{ false: '#cbd5e1', true: '#6366f1' }} />
-                </View>
-
-                <View style={[styles.salaryRow, { borderBottomColor: theme.border, alignItems: 'center' }]}>
-                  <View style={{ flex: 1, paddingRight: 10 }}>
-                    <Text style={[styles.salaryLabel, { color: theme.text }]}>⚡ Quick Face Scan Login</Text>
-                    <Text style={{ fontSize: 11, color: theme.textSub, marginTop: 2 }}>Show one-tap face recognition on sign-in screen</Text>
-                  </View>
-                  <Switch
-                    value={quickFaceScanLoginEnabled}
-                    onValueChange={async (val) => {
-                      setQuickFaceScanLoginEnabled(val);
-                      await AsyncStorage.setItem('quickFaceScanLoginEnabled', val ? 'true' : 'false');
-                      try {
-                        await fetchWithFallback('/company-settings', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ quickFaceScanLoginEnabled: val })
-                        });
-                        triggerTestNotification("⚡ Quick Face Scan", val ? "Quick Face Scan Login enabled on login screen." : "Quick Face Scan Login disabled on login screen.");
-                      } catch (e) {}
-                    }}
-                    trackColor={{ false: '#cbd5e1', true: '#10b981' }}
-                  />
-                </View>
-              </View>
-            )}
-
-            {/* SUB-TAB 4: COMPANY (Super Admin Only) */}
-            {settingsTab === 'company' && (
-              <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
-                <Text style={[styles.cardTitle, { color: theme.text }]}>🏢 Company Information</Text>
-                
-                <Text style={[styles.label, { color: theme.text, marginTop: 8 }]}>Company Name</Text>
-                <TextInput
-                  style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
-                  value={companyName}
-                  onChangeText={setCompanyName}
-                />
-
-                <Text style={[styles.label, { color: theme.text }]}>Company Email</Text>
-                <TextInput
-                  style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
-                  value={companyEmail}
-                  onChangeText={setCompanyEmail}
-                  keyboardType="email-address"
-                />
-
-                <Text style={[styles.label, { color: theme.text }]}>Company Phone</Text>
-                <TextInput
-                  style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
-                  value={companyPhone}
-                  onChangeText={setCompanyPhone}
-                  keyboardType="phone-pad"
-                />
-
-                <Text style={[styles.label, { color: theme.text }]}>Company Address</Text>
-                <TextInput
-                  style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
-                  value={companyAddress}
-                  onChangeText={setCompanyAddress}
-                />
-
-                <View style={{ borderBottomWidth: 1, borderBottomColor: theme.border, marginVertical: 12 }} />
-
-                <Text style={[styles.cardTitle, { color: theme.text, fontSize: 16 }]}>⏰ Working Hours</Text>
-                <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.label, { color: theme.text }]}>Start Time</Text>
-                    <TextInput
-                      style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
-                      value={workStart}
-                      onChangeText={setWorkStart}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.label, { color: theme.text }]}>End Time</Text>
-                    <TextInput
-                      style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
-                      value={workEnd}
-                      onChangeText={setWorkEnd}
-                    />
-                  </View>
-                </View>
-
-                <View style={{ borderBottomWidth: 1, borderBottomColor: theme.border, marginVertical: 12 }} />
-
-                <Text style={[styles.cardTitle, { color: theme.text, fontSize: 16 }]}>📝 Leave Policies (Days / Year)</Text>
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.label, { color: theme.text, fontSize: 11 }]}>Annual Vacation</Text>
-                    <TextInput
-                      style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
-                      value={vacationDays}
-                      onChangeText={setVacationDays}
-                      keyboardType="numeric"
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.label, { color: theme.text, fontSize: 11 }]}>Sick Leave</Text>
-                    <TextInput
-                      style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
-                      value={sickDays}
-                      onChangeText={setSickDays}
-                      keyboardType="numeric"
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.label, { color: theme.text, fontSize: 11 }]}>Personal Leave</Text>
-                    <TextInput
-                      style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
-                      value={personalDays}
-                      onChangeText={setPersonalDays}
-                      keyboardType="numeric"
-                    />
-                  </View>
-                </View>
-
-                <TouchableOpacity 
-                  style={[styles.loginButton, { marginTop: 16 }]} 
-                  onPress={() => Alert.alert('Success', 'Company settings saved successfully.')}
-                >
-                  <Text style={styles.loginButtonText}>Save Company Settings</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-
-            {/* SUB-TAB 5: INTEGRATIONS (Super Admin Only) */}
-            {settingsTab === 'integrations' && (
-              <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
-                <Text style={[styles.cardTitle, { color: theme.text }]}>🔌 Third-Party Integrations</Text>
-
-                {/* Google Workspace */}
-                <View style={[styles.employeeItem, { backgroundColor: theme.inputBg, borderColor: theme.border, padding: 12, marginBottom: 10 }]}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                    <View style={{ flex: 1, paddingRight: 10 }}>
-                      <Text style={[styles.employeeName, { color: theme.text, fontSize: 15 }]}>Google Workspace</Text>
-                      <Text style={[styles.employeeEmail, { color: theme.textSub }]}>Email and calendar integration</Text>
+                    <View style={[styles.salaryRow, { borderBottomColor: theme.border, alignItems: 'center', paddingVertical: 8 }]}>
+                      <View style={{ flex: 1, paddingRight: 10 }}>
+                        <Text style={[styles.salaryLabel, { color: theme.text, fontWeight: '500' }]}>Automatic Backups</Text>
+                        <Text style={{ color: theme.textSub, fontSize: 11 }}>Daily encrypted automated backups</Text>
+                      </View>
+                      <Switch value={true} onValueChange={() => { }} trackColor={{ false: '#cbd5e1', true: '#6366f1' }} />
                     </View>
-                    <View style={{ backgroundColor: '#14532d', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
-                      <Text style={{ color: '#4ade80', fontSize: 10, fontWeight: 'bold' }}>Connected</Text>
+
+                    <Text style={[styles.label, { color: theme.text, marginTop: 12, marginBottom: 6 }]}>Manual Actions</Text>
+                    <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+                      <TouchableOpacity
+                        style={[styles.themeIconButton, { flex: 1, height: 40, backgroundColor: theme.inputBg, borderWidth: 1, borderColor: theme.border, padding: 0 }]}
+                        onPress={() => Alert.alert('Backup', 'Full system backup downloaded successfully.')}
+                      >
+                        <Text style={{ color: theme.text, fontSize: 12, fontWeight: 'bold' }}>📥 Download</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.themeIconButton, { flex: 1, height: 40, backgroundColor: theme.inputBg, borderWidth: 1, borderColor: theme.border, padding: 0 }]}
+                        onPress={() => Alert.alert('Restore', 'Select a backup file to restore.')}
+                      >
+                        <Text style={{ color: theme.text, fontSize: 12, fontWeight: 'bold' }}>📤 Restore</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <Text style={[styles.label, { color: theme.text, marginBottom: 6 }]}>Export Data</Text>
+                    <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+                      <TouchableOpacity
+                        style={[styles.themeIconButton, { flex: 1, height: 36, backgroundColor: theme.inputBg, borderWidth: 1, borderColor: theme.border }]}
+                        onPress={() => Alert.alert('Export', 'Employees data exported (CSV)')}
+                      >
+                        <Text style={{ color: theme.text, fontSize: 11 }}>Staff CSV</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.themeIconButton, { flex: 1, height: 36, backgroundColor: theme.inputBg, borderWidth: 1, borderColor: theme.border }]}
+                        onPress={() => Alert.alert('Export', 'Attendance logs exported (CSV)')}
+                      >
+                        <Text style={{ color: theme.text, fontSize: 11 }}>Attendance CSV</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
+                      <TouchableOpacity
+                        style={[styles.themeIconButton, { flex: 1, height: 36, backgroundColor: theme.inputBg, borderWidth: 1, borderColor: theme.border }]}
+                        onPress={() => Alert.alert('Export', 'Payroll data exported (CSV)')}
+                      >
+                        <Text style={{ color: theme.text, fontSize: 11 }}>Payroll CSV</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.themeIconButton, { flex: 1, height: 36, backgroundColor: theme.inputBg, borderWidth: 1, borderColor: theme.border }]}
+                        onPress={() => Alert.alert('Export', 'Leave records exported (CSV)')}
+                      >
+                        <Text style={{ color: theme.text, fontSize: 11 }}>Leaves CSV</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <View style={[styles.card, { borderColor: '#ef4444', borderWidth: 1, backgroundColor: '#7f1d1d' }]}>
+                      <Text style={{ color: '#fca5a5', fontWeight: 'bold', fontSize: 13, marginBottom: 4 }}>⚠️ Danger Zone</Text>
+                      <Text style={{ color: '#fca5a5', fontSize: 11, marginBottom: 10 }}>Permanently delete all company data. This action cannot be undone.</Text>
+                      <TouchableOpacity
+                        style={{ backgroundColor: '#dc2626', padding: 8, borderRadius: 6, alignItems: 'center' }}
+                        onPress={() => Alert.alert(
+                          'Confirm Delete',
+                          'Are you absolutely sure you want to delete ALL data? This will clear the database completely.',
+                          [
+                            { text: 'Cancel', style: 'cancel' },
+                            { text: 'Delete Everything', style: 'destructive', onPress: () => Alert.alert('Deleted', 'Database has been wiped.') }
+                          ]
+                        )}
+                      >
+                        <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 12 }}>Delete All Data</Text>
+                      </TouchableOpacity>
                     </View>
                   </View>
-                </View>
+                )}
 
-                {/* Slack */}
-                <View style={[styles.employeeItem, { backgroundColor: theme.inputBg, borderColor: theme.border, padding: 12, marginBottom: 10 }]}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                    <View style={{ flex: 1, paddingRight: 10 }}>
-                      <Text style={[styles.employeeName, { color: theme.text, fontSize: 15 }]}>Slack</Text>
-                      <Text style={[styles.employeeEmail, { color: theme.textSub }]}>Team notifications & communication</Text>
-                    </View>
-                    <TouchableOpacity 
-                      style={{ backgroundColor: '#6366f1', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 }}
-                      onPress={() => Alert.alert('Connect', 'Slack connection initiated.')}
-                    >
-                      <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: 'bold' }}>Connect</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-
-                {/* QuickBooks */}
-                <View style={[styles.employeeItem, { backgroundColor: theme.inputBg, borderColor: theme.border, padding: 12, marginBottom: 4 }]}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                    <View style={{ flex: 1, paddingRight: 10 }}>
-                      <Text style={[styles.employeeName, { color: theme.text, fontSize: 15 }]}>QuickBooks</Text>
-                      <Text style={[styles.employeeEmail, { color: theme.textSub }]}>Payroll and accounting integration</Text>
-                    </View>
-                    <TouchableOpacity 
-                      style={{ backgroundColor: '#6366f1', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 }}
-                      onPress={() => Alert.alert('Connect', 'QuickBooks connection initiated.')}
-                    >
-                      <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: 'bold' }}>Connect</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              </View>
+              </>
             )}
 
-            {/* SUB-TAB 6: BACKUP (Super Admin Only) */}
-            {settingsTab === 'backup' && (
-              <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
-                <Text style={[styles.cardTitle, { color: theme.text }]}>💾 Data & Backup Management</Text>
+            {/* Profile Details Card (shown in Personal Information view) */}
+            {settingsView === 'personal' && user && (() => {
+              const hasCustomShift = Boolean(user.workStartTime || user.workEndTime);
+              const shiftDisplay = hasCustomShift
+                ? `${formatShiftTimePart(user.workStartTime, is24HourFormat) || '--:--'} - ${formatShiftTimePart(user.workEndTime, is24HourFormat) || '--:--'}`
+                : `${formatShiftTimePart('09:00', is24HourFormat)} - ${formatShiftTimePart('18:00', is24HourFormat)} (Default)`;
 
-                <View style={[styles.salaryRow, { borderBottomColor: theme.border, alignItems: 'center', paddingVertical: 8 }]}>
-                  <View style={{ flex: 1, paddingRight: 10 }}>
-                    <Text style={[styles.salaryLabel, { color: theme.text, fontWeight: '500' }]}>Automatic Backups</Text>
-                    <Text style={{ color: theme.textSub, fontSize: 11 }}>Daily encrypted automated backups</Text>
+              return (
+                <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border, borderRadius: 18, padding: 18 }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+                    <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: isDarkMode ? 'rgba(99,102,241,0.16)' : '#eef2ff', alignItems: 'center', justifyContent: 'center' }}>
+                      <SettingsVectorIcon name="personal" color="#6366f1" size={18} />
+                    </View>
+                    <Text style={[styles.cardTitle, { color: theme.text, marginBottom: 0 }]}>Personal Information</Text>
                   </View>
-                  <Switch value={true} onValueChange={() => {}} trackColor={{ false: '#cbd5e1', true: '#6366f1' }} />
+                  <View style={[styles.salaryRow, { borderBottomColor: theme.border }]}>
+                    <Text style={[styles.salaryLabel, { color: theme.textSub }]}>Full Name:</Text>
+                    <Text style={[styles.salaryValue, { color: theme.text }]}>{formatName(user.name)}</Text>
+                  </View>
+
+                  <View style={[styles.salaryRow, { borderBottomColor: theme.border }]}>
+                    <Text style={[styles.salaryLabel, { color: theme.textSub }]}>Employee ID:</Text>
+                    <Text style={[styles.salaryValue, { color: '#818cf8', fontWeight: 'bold' }]}>
+                      {user.employeeCode || (user._id ? `WTN-${user._id.substring(0, 6).toUpperCase()}` : 'WTN 025')}
+                    </Text>
+                  </View>
+
+                  <View style={[styles.salaryRow, { borderBottomColor: theme.border }]}>
+                    <Text style={[styles.salaryLabel, { color: theme.textSub }]}>Email Address:</Text>
+                    <Text style={[styles.salaryValue, { color: theme.text }]}>{user.email}</Text>
+                  </View>
+
+                  <View style={[styles.salaryRow, { borderBottomColor: theme.border }]}>
+                    <Text style={[styles.salaryLabel, { color: theme.textSub }]}>Department:</Text>
+                    <Text style={[styles.salaryValue, { color: theme.text }]}>{user.department || 'N/A'}</Text>
+                  </View>
+
+                  <View style={[styles.salaryRow, { borderBottomColor: theme.border }]}>
+                    <Text style={[styles.salaryLabel, { color: theme.textSub }]}>Position:</Text>
+                    <Text style={[styles.salaryValue, { color: theme.text }]}>{user.position || 'N/A'}</Text>
+                  </View>
+
+                  <View style={[styles.salaryRow, { borderBottomColor: theme.border }]}>
+                    <Text style={[styles.salaryLabel, { color: theme.textSub }]}>Shift Time:</Text>
+                    <Text style={[styles.salaryValue, { color: hasCustomShift ? '#10b981' : theme.text, fontWeight: '600' }]}>{shiftDisplay}</Text>
+                  </View>
+
+                  <View style={[styles.salaryRow, { borderBottomWidth: 0 }]}>
+                    <Text style={[styles.salaryLabel, { color: theme.textSub }]}>Access Role:</Text>
+                    <Text style={[styles.salaryValue, { color: '#818cf8', fontWeight: 'bold' }]}>{user.role?.toUpperCase()}</Text>
+                  </View>
                 </View>
-
-                <Text style={[styles.label, { color: theme.text, marginTop: 12, marginBottom: 6 }]}>Manual Actions</Text>
-                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-                  <TouchableOpacity 
-                    style={[styles.themeIconButton, { flex: 1, height: 40, backgroundColor: theme.inputBg, borderWidth: 1, borderColor: theme.border, padding: 0 }]}
-                    onPress={() => Alert.alert('Backup', 'Full system backup downloaded successfully.')}
-                  >
-                    <Text style={{ color: theme.text, fontSize: 12, fontWeight: 'bold' }}>📥 Download</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity 
-                    style={[styles.themeIconButton, { flex: 1, height: 40, backgroundColor: theme.inputBg, borderWidth: 1, borderColor: theme.border, padding: 0 }]}
-                    onPress={() => Alert.alert('Restore', 'Select a backup file to restore.')}
-                  >
-                    <Text style={{ color: theme.text, fontSize: 12, fontWeight: 'bold' }}>📤 Restore</Text>
-                  </TouchableOpacity>
-                </View>
-
-                <Text style={[styles.label, { color: theme.text, marginBottom: 6 }]}>Export Data</Text>
-                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
-                  <TouchableOpacity 
-                    style={[styles.themeIconButton, { flex: 1, height: 36, backgroundColor: theme.inputBg, borderWidth: 1, borderColor: theme.border }]}
-                    onPress={() => Alert.alert('Export', 'Employees data exported (CSV)')}
-                  >
-                    <Text style={{ color: theme.text, fontSize: 11 }}>Staff CSV</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity 
-                    style={[styles.themeIconButton, { flex: 1, height: 36, backgroundColor: theme.inputBg, borderWidth: 1, borderColor: theme.border }]}
-                    onPress={() => Alert.alert('Export', 'Attendance logs exported (CSV)')}
-                  >
-                    <Text style={{ color: theme.text, fontSize: 11 }}>Attendance CSV</Text>
-                  </TouchableOpacity>
-                </View>
-                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
-                  <TouchableOpacity 
-                    style={[styles.themeIconButton, { flex: 1, height: 36, backgroundColor: theme.inputBg, borderWidth: 1, borderColor: theme.border }]}
-                    onPress={() => Alert.alert('Export', 'Payroll data exported (CSV)')}
-                  >
-                    <Text style={{ color: theme.text, fontSize: 11 }}>Payroll CSV</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity 
-                    style={[styles.themeIconButton, { flex: 1, height: 36, backgroundColor: theme.inputBg, borderWidth: 1, borderColor: theme.border }]}
-                    onPress={() => Alert.alert('Export', 'Leave records exported (CSV)')}
-                  >
-                    <Text style={{ color: theme.text, fontSize: 11 }}>Leaves CSV</Text>
-                  </TouchableOpacity>
-                </View>
-
-                <View style={[styles.card, { borderColor: '#ef4444', borderWidth: 1, backgroundColor: '#7f1d1d' }]}>
-                  <Text style={{ color: '#fca5a5', fontWeight: 'bold', fontSize: 13, marginBottom: 4 }}>⚠️ Danger Zone</Text>
-                  <Text style={{ color: '#fca5a5', fontSize: 11, marginBottom: 10 }}>Permanently delete all company data. This action cannot be undone.</Text>
-                  <TouchableOpacity 
-                    style={{ backgroundColor: '#dc2626', padding: 8, borderRadius: 6, alignItems: 'center' }}
-                    onPress={() => Alert.alert(
-                      'Confirm Delete',
-                      'Are you absolutely sure you want to delete ALL data? This will clear the database completely.',
-                      [
-                        { text: 'Cancel', style: 'cancel' },
-                        { text: 'Delete Everything', style: 'destructive', onPress: () => Alert.alert('Deleted', 'Database has been wiped.') }
-                      ]
-                    )}
-                  >
-                    <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 12 }}>Delete All Data</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            )}
-
-            {/* Profile Information Card */}
-            <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
-              <Text style={[styles.cardTitle, { color: theme.text }]}>👤 Profile Information</Text>
-
-              <View style={[styles.salaryRow, { borderBottomColor: theme.border }]}>
-                <Text style={[styles.salaryLabel, { color: theme.textSub }]}>Full Name:</Text>
-                <Text style={[styles.salaryValue, { color: theme.text }]}>{formatName(user.name)}</Text>
-              </View>
-
-              <View style={[styles.salaryRow, { borderBottomColor: theme.border }]}>
-                <Text style={[styles.salaryLabel, { color: theme.textSub }]}>Employee ID:</Text>
-                <Text style={[styles.salaryValue, { color: '#818cf8', fontWeight: 'bold' }]}>
-                  {user.employeeCode || (user._id ? `WTN-${user._id.substring(0, 6).toUpperCase()}` : 'WTN 025')}
-                </Text>
-              </View>
-
-              <View style={[styles.salaryRow, { borderBottomColor: theme.border }]}>
-                <Text style={[styles.salaryLabel, { color: theme.textSub }]}>Email Address:</Text>
-                <Text style={[styles.salaryValue, { color: theme.text }]}>{user.email}</Text>
-              </View>
-
-              <View style={[styles.salaryRow, { borderBottomColor: theme.border }]}>
-                <Text style={[styles.salaryLabel, { color: theme.textSub }]}>Access Role:</Text>
-                <Text style={[styles.salaryValue, { color: '#818cf8', fontWeight: 'bold' }]}>{user.role?.toUpperCase()}</Text>
-              </View>
-
-              <TouchableOpacity style={styles.logoutDangerButton} onPress={handleLogout}>
-                <Text style={styles.logoutDangerText}>Sign Out</Text>
-              </TouchableOpacity>
-            </View>
+              );
+            })()}
           </View>
         )}
       </ScrollView>
@@ -4364,10 +5620,10 @@ function AppContent() {
         <View style={{
           flex: 1,
           backgroundColor: '#020617',
-          justifyContent: 'space-between',
+          justifyContent: 'flex-start',
           alignItems: 'center',
           paddingTop: Platform.OS === 'android' ? (NativeStatusBar.currentHeight || 28) + 12 : 48,
-          paddingBottom: Platform.OS === 'ios' ? 32 : 24,
+          paddingBottom: Platform.OS === 'ios' ? 28 : 20,
           paddingHorizontal: 18,
           width: '100%',
         }}>
@@ -4402,21 +5658,15 @@ function AppContent() {
                 {pendingFaceAction === 'enroll' ? 'Biometric Face ID Enrollment' : 'Biometric Face Recognition'}
               </Text>
             </View>
-            <Text style={{ color: '#94a3b8', fontSize: 12, marginBottom: 6 }}>
-              Facial scan for <Text style={{ color: '#34d399', fontWeight: '700' }}>{user?.name || 'Enrolled Employee Identity'}</Text>
-            </Text>
-            <View style={{ paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)' }}>
-              <Text style={{ color: '#6ee7b7', fontSize: 11, fontWeight: '600' }}>Display Flash Active • Illuminating Face</Text>
-            </View>
           </View>
 
-          {/* Enlarged Camera Viewport with Concentric Dynamic Aura */}
-          <View style={{ width: 256, height: 256, position: 'relative', alignItems: 'center', justifyContent: 'center', marginVertical: 4 }}>
+          {/* Enlarged Camera Viewport with Concentric Dynamic Aura (fixed vertical position) */}
+          <View style={{ width: 296, height: 296, position: 'relative', alignItems: 'center', justifyContent: 'center', marginTop: 18, marginBottom: 12, flexShrink: 0 }}>
             <View style={{
               position: 'absolute',
-              width: 268,
-              height: 268,
-              borderRadius: 134,
+              width: 308,
+              height: 308,
+              borderRadius: 154,
               backgroundColor: '#ffffff',
               borderWidth: 6,
               borderColor: pendingFaceAction === 'enroll' ? 'rgba(99, 102, 241, 0.45)' : (isFaceProperlyPositioned ? 'rgba(34, 197, 94, 0.55)' : 'rgba(255, 255, 255, 0.4)'),
@@ -4429,8 +5679,8 @@ function AppContent() {
 
             {/* SVG Circular Progress Ring */}
             <Svg
-              width={256}
-              height={256}
+              width={296}
+              height={296}
               viewBox="0 0 100 100"
               style={{ position: 'absolute', zIndex: 20, transform: [{ rotate: '-90deg' }] }}
             >
@@ -4459,9 +5709,9 @@ function AppContent() {
 
             {/* Masked Camera Circle Container */}
             <View style={{
-              width: 232,
-              height: 232,
-              borderRadius: 116,
+              width: 272,
+              height: 272,
+              borderRadius: 136,
               overflow: 'hidden',
               position: 'relative',
               backgroundColor: '#0f172a',
@@ -4485,6 +5735,7 @@ function AppContent() {
                   ref={mobileCameraRef}
                   facing="front"
                   mode="picture"
+                  onCameraReady={() => { isCameraReadyRef.current = true; setIsCameraReady(true); }}
                   style={{ width: '100%', height: '100%' }}
                 />
               )}
@@ -4526,7 +5777,7 @@ function AppContent() {
           </View>
 
           {/* Live Progress & Status Readout Below Camera Circle */}
-          <View style={{ alignItems: 'center', width: '100%', maxWidth: 360 }}>
+          <View style={{ alignItems: 'center', width: '100%', maxWidth: 360, flex: 1, justifyContent: 'flex-start' }}>
             {pendingFaceAction === 'enroll' ? (
               <>
                 <Text style={{ fontSize: 15, fontWeight: '800', color: capturedFaceUri ? '#34d399' : '#818cf8', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 4 }}>
@@ -4724,7 +5975,7 @@ function AppContent() {
 
             <Text style={[styles.label, { color: theme.text }]}>Leave Type</Text>
             <View style={{ flexDirection: 'row', gap: 4, marginBottom: 14 }}>
-              {['Casual Leave', 'Medical Leave', 'Annual Leave', 'Half Day', 'Week Off'].map((type) => (
+              {['Sick Leave', 'Casual Leave', 'Paid Leave', 'Half Day', 'Week Off'].map((type) => (
                 <TouchableOpacity
                   key={type}
                   onPress={() => setLeaveType(type)}
@@ -4841,80 +6092,303 @@ function AppContent() {
         </View>
       </Modal>
 
-      {/* Leave Balance Breakdown Pop-Up Modal */}
-      <Modal visible={leaveBalanceModalVisible} animationType="slide" transparent>
+      {/* Notifications Messages Pop-Up Modal */}
+      <Modal visible={notificationModalVisible} animationType="fade" transparent onRequestClose={() => setNotificationModalVisible(false)}>
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { backgroundColor: theme.cardBg }]}>
-            <View style={{ marginBottom: 16, borderBottomWidth: 1, borderBottomColor: theme.border, paddingBottom: 12 }}>
-              <Text style={[styles.cardTitle, { color: theme.text, marginBottom: 2 }]}>
-                📊 Leave Balance Breakdown (2026)
-              </Text>
-              <Text style={{ fontSize: 11, color: theme.textSub }}>Annual Leave Quota Allocation</Text>
+          <View style={[styles.modalContent, { backgroundColor: theme.cardBg, borderRadius: 24, padding: 20, borderWidth: 1, borderColor: theme.border }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, borderBottomWidth: 1, borderBottomColor: theme.border, paddingBottom: 12 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: isDarkMode ? 'rgba(99,102,241,0.18)' : '#eef2ff', alignItems: 'center', justifyContent: 'center' }}>
+                  <SettingsVectorIcon name="notifications" color="#6366f1" size={19} />
+                </View>
+                <View>
+                  <Text style={[styles.cardTitle, { color: theme.text, marginBottom: 1, fontSize: 17 }]}>Notifications</Text>
+                  <Text style={{ fontSize: 11, color: theme.textSub }}>Recent alerts & messages</Text>
+                </View>
+              </View>
             </View>
 
-            <View style={{ gap: 12, marginBottom: 16 }}>
-              {/* Casual Leave */}
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 12, backgroundColor: theme.inputBg, borderRadius: 10, borderWidth: 1, borderColor: theme.border }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <Text style={{ fontSize: 18 }}>🏖️</Text>
-                  <View>
-                    <Text style={{ fontSize: 14, fontWeight: 'bold', color: theme.text }}>Casual Leave</Text>
-                    <Text style={{ fontSize: 11, color: theme.textSub }}>Annual quota: 6 Days</Text>
-                  </View>
-                </View>
-                <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#6366f1' }}>6 Days Left</Text>
-              </View>
+            <ScrollView style={{ maxHeight: 340 }} showsVerticalScrollIndicator={false}>
+              {(() => {
+                const items: { id: string; title: string; body: string; tag: string; color: string; bg: string }[] = [];
 
-              {/* Medical Leave */}
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 12, backgroundColor: theme.inputBg, borderRadius: 10, borderWidth: 1, borderColor: theme.border }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <Text style={{ fontSize: 18 }}>🏥</Text>
-                  <View>
-                    <Text style={{ fontSize: 14, fontWeight: 'bold', color: theme.text }}>Medical Leave</Text>
-                    <Text style={{ fontSize: 11, color: theme.textSub }}>Annual quota: 6 Days</Text>
-                  </View>
-                </View>
-                <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#22c55e' }}>6 Days Left</Text>
-              </View>
+                if (updateAvailable) {
+                  items.push({
+                    id: 'app-update',
+                    title: 'App Update Available',
+                    body: 'A newer version of the app is available to install.',
+                    tag: 'System',
+                    color: '#6366f1',
+                    bg: isDarkMode ? 'rgba(99,102,241,0.16)' : '#eef2ff',
+                  });
+                }
 
-              {/* Annual Leave */}
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 12, backgroundColor: theme.inputBg, borderRadius: 10, borderWidth: 1, borderColor: theme.border }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <Text style={{ fontSize: 18 }}>📅</Text>
-                  <View>
-                    <Text style={{ fontSize: 14, fontWeight: 'bold', color: theme.text }}>Annual Leave</Text>
-                    <Text style={{ fontSize: 11, color: theme.textSub }}>Annual quota: 6 Days</Text>
-                  </View>
-                </View>
-                <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#f59e0b' }}>{Math.max(0, getLeaveBalance() - 12)} Days Left</Text>
-              </View>
+                if (clockedIn) {
+                  items.push({
+                    id: 'clocked-in',
+                    title: 'Clocked In Today',
+                    body: `Checked in at ${getLatestClockInTime() || '--'}${getTodayWorkedHours() ? ` (${getTodayWorkedHours()} elapsed)` : ''}.`,
+                    tag: 'Attendance',
+                    color: '#10b981',
+                    bg: isDarkMode ? 'rgba(16,185,129,0.16)' : '#ecfdf5',
+                  });
+                } else {
+                  items.push({
+                    id: 'clock-reminder',
+                    title: 'Attendance Reminder',
+                    body: 'You have not clocked in yet for today.',
+                    tag: 'Reminder',
+                    color: '#f59e0b',
+                    bg: isDarkMode ? 'rgba(245,158,11,0.16)' : '#fffbeb',
+                  });
+                }
 
-              {/* Week Off Policy */}
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 12, backgroundColor: theme.inputBg, borderRadius: 10, borderWidth: 1, borderColor: theme.border }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <Text style={{ fontSize: 18 }}>⚪</Text>
-                  <View>
-                    <Text style={{ fontSize: 14, fontWeight: 'bold', color: theme.text }}>Week Off Policy</Text>
-                    <Text style={{ fontSize: 11, color: theme.textSub }}>User Chooses Up to 4 Dates / Month</Text>
+                if (user?.workStartTime || user?.workEndTime) {
+                  const s = formatShiftTimePart(user.workStartTime, is24HourFormat) || user.workStartTime || '--:--';
+                  const e = formatShiftTimePart(user.workEndTime, is24HourFormat) || user.workEndTime || '--:--';
+                  items.push({
+                    id: 'shift-info',
+                    title: 'Assigned Shift Schedule',
+                    body: `Your shift timing is ${s} - ${e}.`,
+                    tag: 'Shift',
+                    color: '#06b6d4',
+                    bg: isDarkMode ? 'rgba(6,182,212,0.16)' : '#ecfeff',
+                  });
+                }
+
+                const isAdminRole = user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'hr';
+                if (isAdminRole) {
+                  (allLeaveRequests || [])
+                    .filter((l: any) => String(l.status || '').toLowerCase() === 'pending')
+                    .slice(0, 5)
+                    .forEach((l: any, idx: number) => {
+                      items.push({
+                        id: `admin-leave-${l._id || idx}`,
+                        title: `Pending Leave: ${l.employeeId?.name || 'Employee'}`,
+                        body: `${l.leaveType || 'Leave'} (${l.startDate || ''} to ${l.endDate || ''}) awaits review.`,
+                        tag: 'Pending',
+                        color: '#f97316',
+                        bg: isDarkMode ? 'rgba(249,115,22,0.16)' : '#fff7ed',
+                      });
+                    });
+                } else {
+                  (leaveRequests || []).slice(0, 5).forEach((l: any, idx: number) => {
+                    const st = String(l.status || 'Pending');
+                    const stLower = st.toLowerCase();
+                    const col = stLower === 'approved' ? '#10b981' : stLower === 'rejected' ? '#ef4444' : '#f59e0b';
+                    const bgCol =
+                      stLower === 'approved'
+                        ? (isDarkMode ? 'rgba(16,185,129,0.16)' : '#ecfdf5')
+                        : stLower === 'rejected'
+                          ? (isDarkMode ? 'rgba(239,68,68,0.16)' : '#fef2f2')
+                          : (isDarkMode ? 'rgba(245,158,11,0.16)' : '#fffbeb');
+                    items.push({
+                      id: `emp-leave-${l._id || idx}`,
+                      title: `${l.leaveType || 'Leave'} • ${st}`,
+                      body: `Dates: ${l.startDate || ''}${l.endDate && l.endDate !== l.startDate ? ` to ${l.endDate}` : ''}`,
+                      tag: st,
+                      color: col,
+                      bg: bgCol,
+                    });
+                  });
+                }
+
+                if (items.length === 0) {
+                  return (
+                    <View style={{ paddingVertical: 28, alignItems: 'center' }}>
+                      <Text style={{ color: theme.textSub, fontSize: 13 }}>No notification messages right now.</Text>
+                    </View>
+                  );
+                }
+
+                return (
+                  <View style={{ gap: 10, paddingBottom: 4 }}>
+                    {items.map((msg) => (
+                      <View
+                        key={msg.id}
+                        style={{
+                          padding: 12,
+                          borderRadius: 14,
+                          backgroundColor: isDarkMode ? 'rgba(255,255,255,0.03)' : '#f8fafc',
+                          borderWidth: 1,
+                          borderColor: theme.border,
+                        }}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text, flex: 1, paddingRight: 8 }}>{msg.title}</Text>
+                          <View style={{ backgroundColor: msg.bg, paddingHorizontal: 8, paddingVertical: 2.5, borderRadius: 8 }}>
+                            <Text style={{ fontSize: 10, fontWeight: '700', color: msg.color }}>{msg.tag}</Text>
+                          </View>
+                        </View>
+                        <Text style={{ fontSize: 12, color: theme.textSub, lineHeight: 17 }}>{msg.body}</Text>
+                      </View>
+                    ))}
+                  </View>
+                );
+              })()}
+            </ScrollView>
+
+            <TouchableOpacity
+              activeOpacity={0.75}
+              style={{
+                marginTop: 14,
+                paddingVertical: 12,
+                borderRadius: 14,
+                backgroundColor: '#4f46e5',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              onPress={() => setNotificationModalVisible(false)}
+            >
+              <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '700' }}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Leave Balance Breakdown Pop-Up Modal */}
+      <Modal visible={leaveBalanceModalVisible} animationType="fade" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: theme.cardBg, borderRadius: 24, padding: 20, borderWidth: 1, borderColor: theme.border }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16, borderBottomWidth: 1, borderBottomColor: theme.border, paddingBottom: 14 }}>
+              <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: isDarkMode ? 'rgba(99,102,241,0.18)' : '#eef2ff', alignItems: 'center', justifyContent: 'center' }}>
+                <SettingsVectorIcon name="leaves" color="#6366f1" size={20} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.cardTitle, { color: theme.text, marginBottom: 2, fontSize: 17 }]}>
+                  Leave Balance Breakdown ({new Date().getFullYear()})
+                </Text>
+                <Text style={{ fontSize: 12, color: theme.textSub }}>Annual Leave Quota Allocation</Text>
+              </View>
+            </View>
+
+            <View style={{ gap: 10, marginBottom: 18 }}>
+              {[
+                {
+                  code: 'CL',
+                  title: 'Casual Leave (CL)',
+                  sub: 'Annual quota: 6 Days',
+                  value: '6 Days Left',
+                  color: '#f97316',
+                  bg: isDarkMode ? 'rgba(249,115,22,0.15)' : '#fff7ed',
+                  border: isDarkMode ? 'rgba(249,115,22,0.35)' : '#fed7aa',
+                },
+                {
+                  code: 'SL',
+                  title: 'Sick Leave (SL)',
+                  sub: 'Annual quota: 6 Days',
+                  value: '6 Days Left',
+                  color: '#06b6d4',
+                  bg: isDarkMode ? 'rgba(6,182,212,0.15)' : '#ecfeff',
+                  border: isDarkMode ? 'rgba(6,182,212,0.35)' : '#a5f3fc',
+                },
+                {
+                  code: 'PL',
+                  title: 'Paid Leave (PL)',
+                  sub: 'Annual quota: 6 Days',
+                  value: `${Math.max(0, getLeaveBalance() - 12)} Days Left`,
+                  color: '#8b5cf6',
+                  bg: isDarkMode ? 'rgba(139,92,246,0.15)' : '#f5f3ff',
+                  border: isDarkMode ? 'rgba(139,92,246,0.35)' : '#ddd6fe',
+                },
+                {
+                  code: 'WO',
+                  title: 'Week Off Policy',
+                  sub: 'Up to 4 Dates / Month',
+                  value: '4 / Month',
+                  color: isDarkMode ? '#94a3b8' : '#64748b',
+                  bg: isDarkMode ? 'rgba(148,163,184,0.14)' : '#f1f5f9',
+                  border: isDarkMode ? 'rgba(148,163,184,0.28)' : '#cbd5e1',
+                },
+              ].map((q) => (
+                <View
+                  key={q.code}
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: 12,
+                    backgroundColor: isDarkMode ? 'rgba(255,255,255,0.03)' : '#f8fafc',
+                    borderRadius: 14,
+                    borderWidth: 1,
+                    borderColor: theme.border,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                    <View
+                      style={{
+                        width: 38,
+                        height: 38,
+                        borderRadius: 11,
+                        backgroundColor: q.bg,
+                        borderWidth: 1,
+                        borderColor: q.border,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: q.color }}>{q.code}</Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: theme.text }}>{q.title}</Text>
+                      <Text style={{ fontSize: 11, color: theme.textSub, marginTop: 1 }}>{q.sub}</Text>
+                    </View>
+                  </View>
+                  <View
+                    style={{
+                      backgroundColor: q.bg,
+                      borderWidth: 1,
+                      borderColor: q.border,
+                      paddingHorizontal: 10,
+                      paddingVertical: 5,
+                      borderRadius: 10,
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: q.color }}>{q.value}</Text>
                   </View>
                 </View>
-                <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#94a3b8' }}>4 / Month</Text>
-              </View>
+              ))}
             </View>
 
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <TouchableOpacity style={[styles.cancelButton, { flex: 1, alignItems: 'center' }]} onPress={() => setLeaveBalanceModalVisible(false)}>
-                <Text style={[styles.cancelButtonText, { color: theme.textSub }]}>Close</Text>
+              <TouchableOpacity
+                activeOpacity={0.75}
+                style={{
+                  flex: 1,
+                  paddingVertical: 12,
+                  borderRadius: 14,
+                  backgroundColor: theme.inputBg,
+                  borderWidth: 1,
+                  borderColor: theme.border,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+                onPress={() => setLeaveBalanceModalVisible(false)}
+              >
+                <Text style={{ color: theme.textSub, fontSize: 14, fontWeight: '700' }}>Close</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.smallPrimaryButton, { flex: 1, alignItems: 'center' }]}
+                activeOpacity={0.85}
+                style={{
+                  flex: 1,
+                  paddingVertical: 12,
+                  borderRadius: 14,
+                  backgroundColor: '#4f46e5',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  shadowColor: '#4f46e5',
+                  shadowOffset: { width: 0, height: 4 },
+                  shadowOpacity: 0.25,
+                  shadowRadius: 8,
+                  elevation: 4,
+                }}
                 onPress={() => {
                   setLeaveBalanceModalVisible(false);
                   setLeaveModalVisible(true);
                 }}
               >
-                <Text style={styles.smallButtonText}>+ Apply Leave</Text>
+                <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '700' }}>+ Apply Leave</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -4926,11 +6400,11 @@ function AppContent() {
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { backgroundColor: theme.cardBg, alignItems: 'center', padding: 24 }]}>
             <Text style={{ fontSize: 40, marginBottom: 12 }}>🚀</Text>
-            
+
             <Text style={[styles.cardTitle, { color: theme.text, fontSize: 20, textAlign: 'center', marginBottom: 8 }]}>
               App Update Available
             </Text>
-            
+
             <Text style={{ fontSize: 13, color: theme.textSub, textAlign: 'center', marginBottom: 20, lineHeight: 18 }}>
               {updateSettings?.updateMsg || 'A new version of the app is available. Please update to continue using the application.'}
             </Text>
@@ -5188,7 +6662,7 @@ function AppContent() {
                       const dd = parseFloat(payrollDeductions) || 0;
                       const net = base + ot + bn - dd;
                       const currentMonth = new Date().toISOString().split('-').slice(0, 2).join('-');
-                      
+
                       handleProcessPayrollSubmit({
                         employeeId: selectedEmpForPayroll._id,
                         month: currentMonth,
@@ -5202,7 +6676,7 @@ function AppContent() {
                         netSalary: net,
                         status: 'Pending'
                       });
-                      
+
                       setPayrollModalVisible(false);
                       setSelectedEmpForPayroll(null);
                       setPayrollOvertime('0');
@@ -5503,39 +6977,83 @@ function AppContent() {
       </Modal>
 
       {/* Bottom Navigation Bar */}
-      <View style={[styles.tabBar, { backgroundColor: theme.navBg, borderTopColor: theme.border }]}>
+      <View
+        style={[
+          styles.tabBar,
+          {
+            backgroundColor: theme.navBg,
+            borderTopColor: theme.border,
+            paddingBottom: Platform.OS === 'android' ? 14 : 22,
+            paddingTop: 8,
+            overflow: 'visible',
+          },
+        ]}
+      >
         <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('dashboard')}>
-          <Text style={[styles.tabIcon, activeTab === 'dashboard' && styles.tabActiveText]}>📊</Text>
-          <Text style={[styles.tabLabel, { color: activeTab === 'dashboard' ? '#818cf8' : theme.textSub }]}>Dash</Text>
+          <View style={{ marginBottom: 3 }}>
+            <SettingsVectorIcon name="dashboard" color={activeTab === 'dashboard' ? '#6366f1' : theme.textSub} size={21} />
+          </View>
+          <Text style={[styles.tabLabel, { color: activeTab === 'dashboard' ? '#6366f1' : theme.textSub, fontWeight: activeTab === 'dashboard' ? '700' : '500' }]}>Dash</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('attendance')}>
-          <Text style={[styles.tabIcon, activeTab === 'attendance' && styles.tabActiveText]}>⏰</Text>
-          <Text style={[styles.tabLabel, { color: activeTab === 'attendance' ? '#818cf8' : theme.textSub }]}>
+        <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('leaves')}>
+          <View style={{ marginBottom: 3 }}>
+            <SettingsVectorIcon name="leaves" color={activeTab === 'leaves' ? '#6366f1' : theme.textSub} size={21} />
+          </View>
+          <Text style={[styles.tabLabel, { color: activeTab === 'leaves' ? '#6366f1' : theme.textSub, fontWeight: activeTab === 'leaves' ? '700' : '500' }]}>Leaves</Text>
+        </TouchableOpacity>
+
+        {/* Center Raised Circular Clock / Attendance Button */}
+        <TouchableOpacity
+          activeOpacity={0.85}
+          style={[styles.tabItem, { justifyContent: 'flex-end' }]}
+          onPress={() => setActiveTab('attendance')}
+        >
+          <View
+            style={{
+              width: 54,
+              height: 54,
+              borderRadius: 27,
+              marginTop: -24,
+              marginBottom: 2,
+              backgroundColor: activeTab === 'attendance' ? '#4f46e5' : '#6366f1',
+              borderWidth: 3,
+              borderColor: theme.navBg,
+              alignItems: 'center',
+              justifyContent: 'center',
+              shadowColor: '#6366f1',
+              shadowOffset: { width: 0, height: 4 },
+              shadowOpacity: 0.35,
+              shadowRadius: 8,
+              elevation: 8,
+            }}
+          >
+            <SettingsVectorIcon name="clock" color="#ffffff" size={25} />
+          </View>
+          <Text style={[styles.tabLabel, { color: activeTab === 'attendance' ? '#6366f1' : theme.textSub, fontWeight: activeTab === 'attendance' ? '700' : '500' }]}>
             {user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'hr' ? 'Attendance' : 'Clock'}
           </Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('leaves')}>
-          <Text style={[styles.tabIcon, activeTab === 'leaves' && styles.tabActiveText]}>📝</Text>
-          <Text style={[styles.tabLabel, { color: activeTab === 'leaves' ? '#818cf8' : theme.textSub }]}>Leaves</Text>
-        </TouchableOpacity>
-
         <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('salary')}>
-          <Text style={[styles.tabIcon, activeTab === 'salary' && styles.tabActiveText]}>💰</Text>
-          <Text style={[styles.tabLabel, { color: activeTab === 'salary' ? '#818cf8' : theme.textSub }]}>Salary</Text>
+          <View style={{ marginBottom: 3 }}>
+            <SettingsVectorIcon name="salary" color={activeTab === 'salary' ? '#6366f1' : theme.textSub} size={21} />
+          </View>
+          <Text style={[styles.tabLabel, { color: activeTab === 'salary' ? '#6366f1' : theme.textSub, fontWeight: activeTab === 'salary' ? '700' : '500' }]}>Salary</Text>
         </TouchableOpacity>
 
         {(user?.role === 'admin' || user?.role === 'hr' || user?.role === 'superadmin') && (
           <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('employees')}>
-            <Text style={[styles.tabIcon, activeTab === 'employees' && styles.tabActiveText]}>👥</Text>
-            <Text style={[styles.tabLabel, { color: activeTab === 'employees' ? '#818cf8' : theme.textSub }]}>Staff</Text>
+            <View style={{ marginBottom: 3 }}>
+              <SettingsVectorIcon name="staff" color={activeTab === 'employees' ? '#6366f1' : theme.textSub} size={21} />
+            </View>
+            <Text style={[styles.tabLabel, { color: activeTab === 'employees' ? '#6366f1' : theme.textSub, fontWeight: activeTab === 'employees' ? '700' : '500' }]}>Staff</Text>
           </TouchableOpacity>
         )}
 
-        <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('settings')}>
-          <View style={{ position: 'relative' }}>
-            <Text style={[styles.tabIcon, activeTab === 'settings' && styles.tabActiveText]}>⚙️</Text>
+        <TouchableOpacity style={styles.tabItem} onPress={() => { setSettingsView('menu'); setActiveTab('settings'); }}>
+          <View style={{ position: 'relative', marginBottom: 3 }}>
+            <SettingsVectorIcon name="general" color={activeTab === 'settings' ? '#6366f1' : theme.textSub} size={21} />
             {updateAvailable && (
               <View style={{
                 position: 'absolute',
@@ -5550,7 +7068,7 @@ function AppContent() {
               }} />
             )}
           </View>
-          <Text style={[styles.tabLabel, { color: activeTab === 'settings' ? '#818cf8' : theme.textSub }]}>Settings</Text>
+          <Text style={[styles.tabLabel, { color: activeTab === 'settings' ? '#6366f1' : theme.textSub, fontWeight: activeTab === 'settings' ? '700' : '500' }]}>Settings</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -5893,7 +7411,10 @@ const styles = StyleSheet.create({
   },
   legendRow: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    columnGap: 10,
+    rowGap: 6,
     paddingHorizontal: 2,
     marginBottom: 12,
   },
@@ -6201,6 +7722,8 @@ const styles = StyleSheet.create({
 
 function CustomAlertModal() {
   const [config, setConfig] = useState<CustomAlertConfig | null>(null);
+  const scaleAnim = useRef(new Animated.Value(0.9)).current;
+  const fadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     const listener: AlertListener = (newConfig) => {
@@ -6212,50 +7735,74 @@ function CustomAlertModal() {
     };
   }, []);
 
+  useEffect(() => {
+    if (config) {
+      scaleAnim.setValue(0.88);
+      fadeAnim.setValue(0);
+      Animated.parallel([
+        Animated.spring(scaleAnim, { toValue: 1, tension: 70, friction: 8, useNativeDriver: true }),
+        Animated.timing(fadeAnim, { toValue: 1, duration: 180, useNativeDriver: true }),
+      ]).start();
+    }
+  }, [config, scaleAnim, fadeAnim]);
+
   if (!config) return null;
 
   const tone = config.tone || 'info';
+  const cleanTitle = (config.title || '').replace(/^(📍|⚠️|✅|✓|❌|ℹ️|🚀)\s*/u, '').trim();
+  const isLocationAlert = Boolean(
+    tone !== 'success' && (
+      config.title?.includes('📍') ||
+      config.title?.toLowerCase().includes('geofence') ||
+      config.title?.toLowerCase().includes('location')
+    )
+  );
 
   const toneStyles = {
     success: {
       accent: '#10b981',
       ringBg: 'rgba(16, 185, 129, 0.14)',
-      ringBorder: 'rgba(16, 185, 129, 0.4)',
-      badgeBg: '#064e3b',
-      iconText: '✓',
+      ringBorder: 'rgba(16, 185, 129, 0.45)',
+      badgeBg: 'rgba(16, 185, 129, 0.22)',
+      iconName: 'check',
       iconColor: '#34d399',
-      pill: 'SUCCESS',
+      pill: 'VERIFIED • SUCCESS',
     },
     error: {
       accent: '#ef4444',
       ringBg: 'rgba(239, 68, 68, 0.14)',
-      ringBorder: 'rgba(239, 68, 68, 0.4)',
-      badgeBg: '#7f1d1d',
-      iconText: '✕',
+      ringBorder: 'rgba(239, 68, 68, 0.38)',
+      badgeBg: 'rgba(239, 68, 68, 0.18)',
+      iconName: 'x',
       iconColor: '#f87171',
       pill: 'ALERT',
     },
     warning: {
       accent: '#f59e0b',
       ringBg: 'rgba(245, 158, 11, 0.14)',
-      ringBorder: 'rgba(245, 158, 11, 0.4)',
-      badgeBg: '#78350f',
-      iconText: config.title?.includes('📍') ? '📍' : '⚠️',
+      ringBorder: 'rgba(245, 158, 11, 0.38)',
+      badgeBg: 'rgba(245, 158, 11, 0.18)',
+      iconName: isLocationAlert ? 'mappin' : 'alert',
       iconColor: '#fbbf24',
       pill: 'NOTICE',
     },
     info: {
       accent: '#6366f1',
       ringBg: 'rgba(99, 102, 241, 0.14)',
-      ringBorder: 'rgba(99, 102, 241, 0.4)',
-      badgeBg: '#312e81',
-      iconText: '✦',
+      ringBorder: 'rgba(99, 102, 241, 0.38)',
+      badgeBg: 'rgba(99, 102, 241, 0.18)',
+      iconName: isLocationAlert ? 'mappin' : 'info',
       iconColor: '#818cf8',
       pill: 'INFORMATION',
     },
   }[tone];
 
   const buttons = config.buttons && config.buttons.length > 0 ? config.buttons : [{ text: 'OK' }];
+  const messageLines = (config.message || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const isStructuredKeyValue =
+    tone === 'success' &&
+    messageLines.length > 1 &&
+    messageLines.every((l) => l.includes(':') && l.indexOf(':') < 24);
 
   return (
     <Modal
@@ -6267,46 +7814,94 @@ function CustomAlertModal() {
     >
       <View style={customAlertModalStyles.overlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={hideCustomAlert} />
-        <View style={customAlertModalStyles.card}>
+        <Animated.View
+          style={[
+            customAlertModalStyles.card,
+            { opacity: fadeAnim, transform: [{ scale: scaleAnim }] },
+            tone === 'success' && { borderColor: 'rgba(16, 185, 129, 0.32)' },
+          ]}
+        >
           {/* Top highlight ambient glow line */}
           <View style={[customAlertModalStyles.topGlow, { backgroundColor: toneStyles.accent }]} />
 
-          {/* Icon Badge */}
+          {/* Vector Icon Badge */}
           <View style={[customAlertModalStyles.iconOuterRing, { borderColor: toneStyles.ringBorder, backgroundColor: toneStyles.ringBg }]}>
             <View style={[customAlertModalStyles.iconInnerBadge, { backgroundColor: toneStyles.badgeBg }]}>
-              <Text style={[customAlertModalStyles.iconSymbol, { color: toneStyles.iconColor }]}>{toneStyles.iconText}</Text>
+              <SettingsVectorIcon name={toneStyles.iconName} color={toneStyles.iconColor} size={24} />
             </View>
           </View>
 
           {/* Category Pill */}
           <View style={[customAlertModalStyles.categoryPill, { backgroundColor: toneStyles.ringBg, borderColor: toneStyles.ringBorder }]}>
-            <Text style={[customAlertModalStyles.categoryPillText, { color: toneStyles.accent }]}>{toneStyles.pill}</Text>
+            <Text style={[customAlertModalStyles.categoryPillText, { color: toneStyles.iconColor }]}>{toneStyles.pill}</Text>
           </View>
 
           {/* Title */}
-          <Text style={customAlertModalStyles.titleText}>{config.title}</Text>
+          <Text style={customAlertModalStyles.titleText}>{cleanTitle}</Text>
 
           {/* Message */}
           {!!config.message && (
             <ScrollView
-              style={{ maxHeight: 200, width: '100%', marginBottom: 18 }}
+              style={{ maxHeight: 220, width: '100%', marginBottom: 18 }}
               contentContainerStyle={{ alignItems: 'center' }}
               showsVerticalScrollIndicator={false}
             >
-              <Text style={customAlertModalStyles.messageText}>{config.message}</Text>
+              <View
+                style={{
+                  width: '100%',
+                  backgroundColor: tone === 'success' ? 'rgba(16, 185, 129, 0.06)' : 'rgba(255,255,255,0.03)',
+                  borderRadius: 14,
+                  padding: 12,
+                  borderWidth: 1,
+                  borderColor: tone === 'success' ? 'rgba(16, 185, 129, 0.18)' : 'rgba(255,255,255,0.06)',
+                }}
+              >
+                {isStructuredKeyValue ? (
+                  <View style={{ gap: 8 }}>
+                    {messageLines.map((line, idx) => {
+                      const sepIdx = line.indexOf(':');
+                      const k = line.slice(0, sepIdx).trim();
+                      const v = line.slice(sepIdx + 1).trim();
+                      return (
+                        <View
+                          key={idx}
+                          style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            paddingBottom: idx < messageLines.length - 1 ? 8 : 0,
+                            borderBottomWidth: idx < messageLines.length - 1 ? 1 : 0,
+                            borderBottomColor: 'rgba(255,255,255,0.06)',
+                          }}
+                        >
+                          <Text style={{ fontSize: 12, color: '#94a3b8', fontWeight: '500' }}>{k}</Text>
+                          <Text style={{ fontSize: 12, color: idx === 0 ? '#34d399' : '#f8fafc', fontWeight: '700', flexShrink: 1, textAlign: 'right', marginLeft: 8 }}>
+                            {v}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                ) : (
+                  <Text style={customAlertModalStyles.messageText}>{config.message}</Text>
+                )}
+              </View>
             </ScrollView>
           )}
 
           {/* Buttons */}
           <View style={[customAlertModalStyles.actionsRow, { flexDirection: buttons.length === 2 ? 'row' : 'column' }]}>
             {buttons.map((btn, idx) => {
-              const isCancel = btn.style === 'cancel' || btn.text?.toLowerCase() === 'cancel';
+              const isSecondary =
+                btn.style === 'cancel' ||
+                btn.text?.toLowerCase() === 'cancel' ||
+                (buttons.length === 2 && idx === 0 && btn.text?.toLowerCase() === 'ok');
               const isDestructive = btn.style === 'destructive';
-              const btnBg = isCancel
-                ? '#18181b'
+              const btnBg = isSecondary
+                ? 'rgba(255,255,255,0.06)'
                 : isDestructive
-                ? '#dc2626'
-                : toneStyles.accent;
+                  ? '#dc2626'
+                  : toneStyles.accent;
 
               return (
                 <TouchableOpacity
@@ -6315,7 +7910,7 @@ function CustomAlertModal() {
                   style={[
                     customAlertModalStyles.actionButton,
                     { backgroundColor: btnBg },
-                    isCancel && customAlertModalStyles.cancelActionButton,
+                    isSecondary && customAlertModalStyles.cancelActionButton,
                     buttons.length === 2 && { flex: 1 },
                   ]}
                   onPress={() => {
@@ -6326,7 +7921,7 @@ function CustomAlertModal() {
                   <Text
                     style={[
                       customAlertModalStyles.actionButtonText,
-                      isCancel ? { color: '#a1a1aa' } : { color: '#ffffff' },
+                      isSecondary ? { color: '#cbd5e1' } : { color: '#ffffff' },
                     ]}
                   >
                     {btn.text || 'OK'}
@@ -6335,7 +7930,7 @@ function CustomAlertModal() {
               );
             })}
           </View>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );

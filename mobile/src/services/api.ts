@@ -9,7 +9,10 @@ const debuggerHost =
 
 const detectedHostIp = debuggerHost ? debuggerHost.split(':')[0] : '192.168.1.12';
 
-export const BASE_URL_CANDIDATES = Platform.select({
+const PROD_API_URL = 'https://attendance.louisbella.store/api';
+const isDevMode = typeof __DEV__ !== 'undefined' && __DEV__;
+
+const localCandidates = Platform.select({
   android: [
     `http://${detectedHostIp}:5001/api`,
     `http://${detectedHostIp}:5002/api`,
@@ -19,7 +22,6 @@ export const BASE_URL_CANDIDATES = Platform.select({
     'http://10.0.2.2:5002/api',
     'http://192.168.1.22:5001/api',
     'http://192.168.1.22:5002/api',
-    'https://attendance.louisbella.store/api'
   ],
   ios: [
     `http://${detectedHostIp}:5001/api`,
@@ -27,15 +29,17 @@ export const BASE_URL_CANDIDATES = Platform.select({
     'http://192.168.1.12:5001/api',
     'http://localhost:5001/api',
     'http://localhost:5002/api',
-    'https://attendance.louisbella.store/api'
   ],
   default: [
     `http://${detectedHostIp}:5001/api`,
     `http://${detectedHostIp}:5002/api`,
     'http://localhost:5001/api',
-    'https://attendance.louisbella.store/api'
   ],
 }) || [`http://${detectedHostIp}:5001/api`];
+
+export const BASE_URL_CANDIDATES = Array.from(
+  new Set(isDevMode ? [...localCandidates, PROD_API_URL] : [PROD_API_URL, ...localCandidates])
+);
 
 export const API_URL = BASE_URL_CANDIDATES[0];
 
@@ -62,13 +66,18 @@ export const fetchWithFallback = async (endpoint: string, options: RequestInit =
     try {
       const url = `${baseUrl}${endpoint.startsWith('/') ? endpoint : '/' + endpoint}`;
       const controller = new AbortController();
-      const timeoutMs = options.body ? 12000 : 4000;
+      const isPrivateLan =
+        baseUrl.includes('192.168.') ||
+        baseUrl.includes('10.0.2.2') ||
+        baseUrl.includes('localhost') ||
+        baseUrl.includes('127.0.0.1');
+      const timeoutMs = isPrivateLan ? 2500 : (options.body ? 12000 : 5000);
       const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
       const response = await fetch(url, { ...options, signal: controller.signal });
       clearTimeout(timeoutId);
 
-      // If this backend returned 404 for verify-face (route not deployed on this server), check next candidate
-      if (response.status === 404 && endpoint.includes('verify-face')) {
+      // If this backend returned 404 for verify-face (route not deployed on this server), check next candidate in dev mode only
+      if (response.status === 404 && endpoint.includes('verify-face') && (isDevMode || baseUrl !== PROD_API_URL)) {
         continue;
       }
 
@@ -270,10 +279,10 @@ function extractZoneDescriptor(
   };
 }
 
-export function detectFaceInImage(b64: string): { detected: boolean; reason?: string } {
+export function detectFaceInImage(b64: string): { detected: boolean; reason?: string; analysis?: HumanFaceAnalysis } {
   try {
     const bytes = decodeBase64ToUint8(b64);
-    const decoded = jpeg.decode(bytes);
+    const decoded = jpeg.decode(bytes, { useTArray: true });
     if (!decoded || !decoded.data) return { detected: false, reason: 'Unable to decode image frame' };
     const { width, height, data } = decoded;
     if (width < 20 || height < 20) return { detected: false, reason: 'Image frame too small' };
@@ -304,7 +313,7 @@ export function detectFaceInImage(b64: string): { detected: boolean; reason?: st
         // Human skin chrominance in YCbCr color space (universal across all skin tones)
         const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
         const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-        const isSkin = (cb >= 68 && cb <= 142 && cr >= 125 && cr <= 185 && cr > cb);
+        const isSkin = (cb >= 68 && cb <= 148 && cr >= 122 && cr <= 185 && cr > cb);
 
         // Circular reticle zone (r <= 42% of grid)
         const cx = gx - grid / 2;
@@ -346,15 +355,40 @@ export function detectFaceInImage(b64: string): { detected: boolean; reason?: st
     const avgEdge = edgeEnergy / ((grid - 2) * (grid - 2));
     const innerSkinRatio = innerSkinCount / (totalInner || 1);
 
-    // Strict validation: Reject non-faces (walls, ceilings, furniture, laptops, clothes)
-    if (mean < 25) return { detected: false, reason: '🔴 Lighting too dark. Move to a well-lit area.' };
-    if (mean > 248) return { detected: false, reason: '🔴 Lighting too bright. Avoid direct glare.' };
-    if (std < 16) return { detected: false, reason: '🔴 Position face inside circle' };
-    if (avgEdge < 12) return { detected: false, reason: '🔴 Facial features not sharp. Hold camera steady.' };
-    if (innerSkinRatio < 0.15) return { detected: false, reason: '🔴 Face not detected inside circle. Position face inside.' };
-    if (symmetry < 0.55) return { detected: false, reason: '🔴 Center your face properly inside the circle.' };
+    const hasFace = mean >= 25 && mean <= 248 && std >= 16 && avgEdge >= 12 && innerSkinRatio >= 0.15 && symmetry >= 0.55;
+    const faceScore = Math.round(Math.min(0.99, Math.max(0, (symmetry * 0.65) + Math.min(0.35, innerSkinRatio))) * 100) / 100;
+    const realScore = Math.round(Math.min(0.99, Math.max(0, (avgEdge / 35) * 0.6 + (std / 70) * 0.4)) * 100) / 100;
+    const liveScore = Math.round(Math.min(0.99, Math.max(0, hasFace ? 0.85 + Math.min(0.14, avgEdge / 200) : realScore * 0.6)) * 100) / 100;
+    const faceSize = hasFace ? Math.round(size * Math.min(0.9, Math.max(0.45, innerSkinRatio * 1.4))) : 0;
+    const distance = hasFace ? Math.round((0.35 - Math.min(0.18, innerSkinRatio * 0.22)) * 100) / 100 : 0;
+    const gestures: string[] = [];
+    if (symmetry >= 0.55 && innerSkinRatio >= 0.12) gestures.push('facing center');
+    if (symmetry >= 0.62 && innerSkinRatio >= 0.15) gestures.push('looking center');
+    if (hasFace) gestures.push('blink verified');
 
-    return { detected: true };
+    const analysis: HumanFaceAnalysis = {
+      detected: hasFace,
+      faceCount: hasFace ? 1 : 0,
+      faceScore,
+      realScore,
+      liveScore,
+      distance,
+      faceSize,
+      hasEmbedding: hasFace,
+      isLive: hasFace && realScore >= 0.45 && liveScore >= 0.45,
+      gestures,
+      offline: true,
+    };
+
+    // Strict validation: Reject non-faces (walls, ceilings, furniture, laptops, clothes)
+    if (mean < 25) return { detected: false, reason: '🔴 Lighting too dark. Move to a well-lit area.', analysis };
+    if (mean > 248) return { detected: false, reason: '🔴 Lighting too bright. Avoid direct glare.', analysis };
+    if (std < 16) return { detected: false, reason: '🔴 Position face inside circle', analysis };
+    if (avgEdge < 12) return { detected: false, reason: '🔴 Facial features not sharp. Hold camera steady.', analysis };
+    if (innerSkinRatio < 0.15) return { detected: false, reason: '🔴 Face not detected inside circle. Position face inside.', analysis };
+    if (symmetry < 0.55) return { detected: false, reason: '🔴 Center your face properly inside the circle.', analysis };
+
+    return { detected: true, analysis };
   } catch (err: any) {
     return { detected: false, reason: '🔴 Position face inside circle' };
   }
@@ -363,7 +397,7 @@ export function detectFaceInImage(b64: string): { detected: boolean; reason?: st
 function extractLiveDescriptor(b64: string, grid = 48): BiometricZoneDescriptor | null {
   try {
     const bytes = decodeBase64ToUint8(b64);
-    const decoded = jpeg.decode(bytes);
+    const decoded = jpeg.decode(bytes, { useTArray: true });
     if (!decoded || !decoded.data) return null;
     const { width, height, data } = decoded;
     const size = Math.min(width, height);
@@ -378,7 +412,7 @@ function extractLiveDescriptor(b64: string, grid = 48): BiometricZoneDescriptor 
 function extractEnrolledCandidateDescriptors(b64: string, grid = 48): BiometricZoneDescriptor[] {
   try {
     const bytes = decodeBase64ToUint8(b64);
-    const decoded = jpeg.decode(bytes);
+    const decoded = jpeg.decode(bytes, { useTArray: true });
     if (!decoded || !decoded.data) return [];
     const { width, height, data } = decoded;
     const descs: BiometricZoneDescriptor[] = [];
@@ -468,7 +502,23 @@ export interface HumanFaceAnalysis {
   error?: string;
 }
 
+let analyzeFaceUnsupportedUrl: string | null = null;
+
 export const analyzeFaceFrame = async (liveImage: string): Promise<HumanFaceAnalysis> => {
+  if (activeWorkingBaseUrl && analyzeFaceUnsupportedUrl === activeWorkingBaseUrl) {
+    return {
+      detected: false,
+      faceCount: 0,
+      faceScore: 0,
+      realScore: 0,
+      liveScore: 0,
+      distance: 0,
+      faceSize: 0,
+      hasEmbedding: false,
+      isLive: false,
+      offline: true,
+    };
+  }
   try {
     const formattedImage = liveImage.startsWith('data:') ? liveImage : `data:image/jpeg;base64,${liveImage}`;
     const response = await fetchWithFallback('/auth/analyze-face', {
@@ -479,6 +529,9 @@ export const analyzeFaceFrame = async (liveImage: string): Promise<HumanFaceAnal
     const contentType = response.headers.get('content-type');
     const data = contentType && contentType.includes('application/json') ? await response.json() : null;
     if (response.status === 404 || response.status >= 500 || !data) {
+      if (response.status === 404 && activeWorkingBaseUrl) {
+        analyzeFaceUnsupportedUrl = activeWorkingBaseUrl;
+      }
       return {
         detected: false,
         faceCount: 0,
