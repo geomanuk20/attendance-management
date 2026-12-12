@@ -3,6 +3,7 @@ import {
   DollarSign,
   Calendar,
   CalendarCheck,
+  CalendarDays,
   BarChart3,
   Users,
   Settings,
@@ -49,6 +50,7 @@ export function Sidebar({
     { id: 'reports', label: 'Reports', icon: BarChart3, roles: ['admin', 'superadmin', 'hr'] },
     { id: 'employees', label: 'Employees', icon: Users, roles: ['admin', 'superadmin', 'hr'] },
     { id: 'leave-balance', label: 'Leave Balance', icon: CalendarCheck, roles: ['admin', 'superadmin', 'hr'] },
+    { id: 'holidays', label: 'Holidays', icon: CalendarDays, roles: ['admin', 'superadmin', 'hr'] },
     { id: 'settings', label: 'Settings', icon: Settings, roles: ['admin', 'employee', 'superadmin', 'hr'] },
   ];
 
