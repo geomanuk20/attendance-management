@@ -28,6 +28,9 @@ interface SidebarProps {
   onDarkModeChange?: (val: boolean) => void;
   isMobileOpen?: boolean;
   onMobileToggle?: (open: boolean) => void;
+  selectedCompany?: string;
+  onCompanyChange?: (company: string) => void;
+  companies?: string[];
 }
 
 export function Sidebar({
@@ -40,7 +43,10 @@ export function Sidebar({
   darkMode = false,
   onDarkModeChange,
   isMobileOpen = false,
-  onMobileToggle
+  onMobileToggle,
+  selectedCompany = 'all',
+  onCompanyChange,
+  companies = [],
 }: SidebarProps) {
   const allMenuItems = [
     { id: 'dashboard', label: 'Dashboard', icon: Home, roles: ['admin', 'employee', 'superadmin', 'hr'] },
@@ -84,6 +90,33 @@ export function Sidebar({
         </Button>
       );
     });
+
+  const renderCompanySwitcher = () => {
+    if (!['admin', 'superadmin', 'hr'].includes(userRole) || !onCompanyChange || companies.length === 0) {
+      return null;
+    }
+    return (
+      <div className="px-4 py-2.5 border-b border-border bg-muted/20">
+        <label className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+          Selected Company
+        </label>
+        <select
+          value={selectedCompany}
+          onChange={(e) => onCompanyChange(e.target.value)}
+          className="w-full h-8 rounded-md border border-input bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+        >
+          {(userRole === 'superadmin' || companies.length > 1) && (
+            <option value="all">All Companies</option>
+          )}
+          {companies.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+  };
 
   const renderUserSection = () => (
     <div className="flex items-center gap-3">
@@ -212,6 +245,7 @@ export function Sidebar({
         </div>
 
         {/* Navigation Items */}
+        {renderCompanySwitcher()}
         <nav className="flex-1 p-3 space-y-1.5 overflow-y-auto">
           {renderNavButtons()}
         </nav>
@@ -237,6 +271,7 @@ export function Sidebar({
           </div>
         </div>
 
+        {renderCompanySwitcher()}
         <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
           {renderNavButtons()}
         </nav>

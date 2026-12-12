@@ -77,7 +77,7 @@ const getAttendance = asyncHandler(async (req, res) => {
     }
 
     let attendance = await Attendance.find(query).sort({ date: -1, createdAt: -1 }).populate('employeeId', 'name department employeeCode role position companyName');
-    const scope = !employeeId ? getCompanyScope(req.user) : null;
+    const scope = !employeeId ? getCompanyScope(req.user, req) : null;
     if (scope) {
         attendance = attendance.filter((rec) => rec.employeeId && matchesCompanyScope(rec.employeeId, scope));
     }

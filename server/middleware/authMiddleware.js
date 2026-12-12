@@ -92,14 +92,22 @@ const attachUserIfPresent = asyncHandler(async (req, res, next) => {
     next();
 });
 
-const getCompanyScope = (user) => {
-    if (!user || user.role === 'superadmin') return null;
+const getCompanyScope = (user, req = null) => {
+    const selectedRaw = req?.headers?.['x-selected-company'];
+    const selected = selectedRaw ? String(selectedRaw).trim().toLowerCase() : '';
+    const hasSelected = Boolean(selected && selected !== 'all');
+
+    if (!user || user.role === 'superadmin') {
+        return hasSelected ? [selected] : null;
+    }
     if (user.role === 'hr' || user.role === 'admin') {
-        if (Array.isArray(user.assignedCompanies) && user.assignedCompanies.length > 0) {
-            const list = user.assignedCompanies.map((c) => String(c).trim().toLowerCase()).filter(Boolean);
-            if (list.length > 0) return list;
+        const allowed = (Array.isArray(user.assignedCompanies) && user.assignedCompanies.length > 0)
+            ? user.assignedCompanies.map((c) => String(c).trim().toLowerCase()).filter(Boolean)
+            : [String(user.companyName || DEFAULT_COMPANY).trim().toLowerCase()];
+        if (hasSelected && allowed.includes(selected)) {
+            return [selected];
         }
-        return [String(user.companyName || DEFAULT_COMPANY).trim().toLowerCase()];
+        return allowed;
     }
     return null;
 };

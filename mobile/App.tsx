@@ -1398,6 +1398,8 @@ function AppContent() {
   const [holidayModalVisible, setHolidayModalVisible] = useState(false);
   const [companyHolidays, setCompanyHolidays] = useState<any[] | null>(null);
   const [companyProfiles, setCompanyProfiles] = useState<any[]>([]);
+  const [selectedAdminCompany, setSelectedAdminCompany] = useState<string>('all');
+  const selectedAdminCompanyRef = useRef<string>('all');
   const [leaveBalanceModalVisible, setLeaveBalanceModalVisible] = useState(false);
   const [notificationModalVisible, setNotificationModalVisible] = useState(false);
   const [notificationsRead, setNotificationsRead] = useState(false);
@@ -1978,13 +1980,20 @@ function AppContent() {
   };
 
   const matchesCompanyScope = (empObj: any, currentUser: any) => {
-    if (!currentUser || currentUser.role === 'superadmin') return true;
-    if (currentUser.role !== 'hr' && currentUser.role !== 'admin') return true;
-    const allowed = Array.isArray(currentUser.assignedCompanies) && currentUser.assignedCompanies.length > 0
-      ? currentUser.assignedCompanies.map((c: string) => String(c).trim().toLowerCase()).filter(Boolean)
-      : [String(currentUser.companyName || 'Whiteswan TV News').trim().toLowerCase()];
+    const sel = String(selectedAdminCompanyRef.current || 'all').trim().toLowerCase();
     const targetCompany = String(empObj?.companyName || 'Whiteswan TV News').trim().toLowerCase();
-    return allowed.includes(targetCompany);
+
+    if (currentUser && (currentUser.role === 'hr' || currentUser.role === 'admin')) {
+      const allowed = Array.isArray(currentUser.assignedCompanies) && currentUser.assignedCompanies.length > 0
+        ? currentUser.assignedCompanies.map((c: string) => String(c).trim().toLowerCase()).filter(Boolean)
+        : [String(currentUser.companyName || 'Whiteswan TV News').trim().toLowerCase()];
+      if (!allowed.includes(targetCompany)) return false;
+    }
+
+    if (sel && sel !== 'all') {
+      return targetCompany === sel;
+    }
+    return true;
   };
 
   const fetchEmployeeData = async () => {
@@ -2025,6 +2034,15 @@ function AppContent() {
       // Quietly handle permission restriction for non-admin roles
     }
   };
+
+  useEffect(() => {
+    selectedAdminCompanyRef.current = selectedAdminCompany;
+    if (user && (user.role === 'superadmin' || user.role === 'admin' || user.role === 'hr')) {
+      fetchEmployeeData();
+      fetchAllAttendance();
+      fetchAllLeaves();
+    }
+  }, [selectedAdminCompany]);
 
   const fetchAllAttendance = async (retries = 2) => {
     try {
@@ -3922,6 +3940,68 @@ function AppContent() {
     </View>
   );
 
+  const adminCompanyOptions = (() => {
+    const base = Array.from(new Set([
+      'Whiteswan TV News',
+      ...companyProfiles.map((c: any) => String(c.companyName || '').trim()).filter(Boolean),
+    ]));
+    if (user?.role === 'hr' || user?.role === 'admin') {
+      const allowed = Array.isArray(user.assignedCompanies) && user.assignedCompanies.length > 0
+        ? user.assignedCompanies
+        : [String(user.companyName || 'Whiteswan TV News')];
+      return base.filter((c) => allowed.some((a: string) => a.toLowerCase() === c.toLowerCase()));
+    }
+    return base;
+  })();
+
+  const renderAdminCompanyBar = () => {
+    if (!user || !['superadmin', 'admin', 'hr'].includes(user.role) || adminCompanyOptions.length === 0) {
+      return null;
+    }
+    return (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }} contentContainerStyle={{ gap: 8, alignItems: 'center' }}>
+        {(user.role === 'superadmin' || adminCompanyOptions.length > 1) && (
+          <TouchableOpacity
+            onPress={() => setSelectedAdminCompany('all')}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: selectedAdminCompany === 'all' ? '#6366f1' : theme.border,
+              backgroundColor: selectedAdminCompany === 'all' ? '#6366f1' : theme.cardBg,
+            }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: '700', color: selectedAdminCompany === 'all' ? '#ffffff' : theme.textSub }}>
+              All Companies
+            </Text>
+          </TouchableOpacity>
+        )}
+        {adminCompanyOptions.map((comp) => {
+          const active = selectedAdminCompany.toLowerCase() === comp.toLowerCase();
+          return (
+            <TouchableOpacity
+              key={comp}
+              onPress={() => setSelectedAdminCompany(comp)}
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: active ? '#6366f1' : theme.border,
+                backgroundColor: active ? '#6366f1' : theme.cardBg,
+              }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: '700', color: active ? '#ffffff' : theme.textSub }}>
+                🏢 {comp}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+    );
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: theme.bg, paddingTop: activeTab === 'dashboard' ? 0 : statusBarOffset }]}>
       <StatusBar style={activeTab === 'dashboard' ? 'light' : (isDarkMode ? 'light' : 'dark')} />
@@ -4000,6 +4080,7 @@ function AppContent() {
         {activeTab === 'dashboard' && (
           <>
             {topMainHeader}
+            {renderAdminCompanyBar()}
             {user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'hr' ? (
               <View>
                 <Text style={[styles.sectionHeader, { color: theme.text }]}>Dashboard Overview</Text>
@@ -4247,6 +4328,7 @@ function AppContent() {
           user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'hr' ? (
             <View>
               <Text style={[styles.sectionHeader, { color: theme.text }]}>Attendance Management</Text>
+              {renderAdminCompanyBar()}
 
               <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
                 <Text style={[styles.cardTitle, { color: theme.text }]}>Employee Attendance Logs</Text>
@@ -4550,6 +4632,7 @@ function AppContent() {
           user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'hr' ? (
             <View>
               <Text style={[styles.sectionHeader, { color: theme.text }]}>Leave Management</Text>
+              {renderAdminCompanyBar()}
 
               <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
                 <Text style={[styles.cardTitle, { color: theme.text }]}>Employee Leave Requests</Text>
@@ -5171,7 +5254,7 @@ function AppContent() {
 
         {activeTab === 'employees' && (
           <View>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <Text style={[styles.sectionHeader, { color: theme.text, marginBottom: 0 }]}>Employee Directory</Text>
               <TouchableOpacity
                 activeOpacity={0.8}
@@ -5193,6 +5276,7 @@ function AppContent() {
                 <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '700' }}>+ Add Staff</Text>
               </TouchableOpacity>
             </View>
+            {renderAdminCompanyBar()}
             <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
               {employees.length === 0 ? (
                 <Text style={[styles.emptyText, { color: theme.textSub }]}>Loading employees...</Text>

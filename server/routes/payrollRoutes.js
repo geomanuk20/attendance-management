@@ -16,7 +16,7 @@ const getPayroll = asyncHandler(async (req, res) => {
         query.month = month;
     }
     let payrolls = await Payroll.find(query).populate('employeeId', 'name department position companyName');
-    const scope = getCompanyScope(req.user);
+    const scope = getCompanyScope(req.user, req);
     if (scope) {
         payrolls = payrolls.filter((p) => p.employeeId && matchesCompanyScope(p.employeeId, scope));
     }

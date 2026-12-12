@@ -18,7 +18,7 @@ const getLeaveRequests = asyncHandler(async (req, res) => {
     }
 
     let leaveRequests = await LeaveRequest.find(query).sort({ startDate: -1, createdAt: -1 }).populate('employeeId', 'name position department companyName');
-    const scope = !employeeId ? getCompanyScope(req.user) : null;
+    const scope = !employeeId ? getCompanyScope(req.user, req) : null;
     if (scope) {
         leaveRequests = leaveRequests.filter((l) => l.employeeId && matchesCompanyScope(l.employeeId, scope));
     }

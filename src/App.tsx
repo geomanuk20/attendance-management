@@ -13,13 +13,15 @@ import { HolidayManagement } from './components/HolidayManagement';
 import { Settings } from './components/Settings';
 
 import { Toaster } from './components/ui/sonner';
-import { updatePreferences, getEmployees } from './services/api';
+import { updatePreferences, getEmployees, getCompanySettings } from './services/api';
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState<{ name: string; role: 'admin' | 'employee' | 'superadmin' | 'hr'; position?: string; token?: string } | null>(null);
   const userRole = currentUser?.role || null;
   const [activeSection, setActiveSection] = useState('dashboard');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [selectedCompany, setSelectedCompany] = useState<string>(() => localStorage.getItem('selectedCompany') || 'all');
+  const [availableCompanies, setAvailableCompanies] = useState<string[]>(['Whiteswan TV News']);
   const [currency, setCurrency] = useState(() => {
     try {
       const storedUser = localStorage.getItem('user');
@@ -125,6 +127,36 @@ export default function App() {
     }
   }, [currency]);
 
+  const handleCompanyChange = (company: string) => {
+    setSelectedCompany(company);
+    localStorage.setItem('selectedCompany', company);
+  };
+
+  useEffect(() => {
+    if (!currentUser || !['admin', 'superadmin', 'hr'].includes(currentUser.role)) return;
+    getCompanySettings().then((data: any) => {
+      let comps: string[] = [];
+      if (data && Array.isArray(data.companies) && data.companies.length > 0) {
+        comps = data.companies.map((c: any) => String(c.companyName || '').trim()).filter(Boolean);
+      } else if (data?.companyName) {
+        comps = [String(data.companyName).trim()];
+      } else {
+        comps = ['Whiteswan TV News'];
+      }
+      if (currentUser.role === 'hr' || currentUser.role === 'admin') {
+        const assigned = Array.isArray((currentUser as any).assignedCompanies) && (currentUser as any).assignedCompanies.length > 0
+          ? (currentUser as any).assignedCompanies
+          : [String((currentUser as any).companyName || 'Whiteswan TV News')];
+        comps = comps.filter((c) => assigned.some((a: string) => a.toLowerCase() === c.toLowerCase()));
+        if (comps.length === 0) comps = assigned;
+        if (comps.length === 1) {
+          handleCompanyChange(comps[0]);
+        }
+      }
+      setAvailableCompanies(Array.from(new Set(comps)));
+    }).catch(() => {});
+  }, [currentUser?.role]);
+
   const handleLogin = (user: any) => {
     const rawRole = (user?.role || 'superadmin').toLowerCase();
     const role = ['admin', 'superadmin', 'hr', 'employee'].includes(rawRole) ? rawRole : 'superadmin';
@@ -197,6 +229,9 @@ export default function App() {
         onDarkModeChange={setDarkMode}
         isMobileOpen={isMobileMenuOpen}
         onMobileToggle={setIsMobileMenuOpen}
+        selectedCompany={selectedCompany}
+        onCompanyChange={handleCompanyChange}
+        companies={availableCompanies}
         onLogout={() => {
           localStorage.removeItem('user');
           localStorage.removeItem('token');
@@ -205,7 +240,7 @@ export default function App() {
         }}
       />
       <main className="flex-1 overflow-auto bg-background app-content-wrapper px-3 sm:px-5 lg:px-6 py-3 sm:py-5">
-        <div className="w-full h-full">
+        <div key={`${activeSection}-${selectedCompany}`} className="w-full h-full">
           {renderContent()}
         </div>
       </main>

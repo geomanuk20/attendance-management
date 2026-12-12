@@ -5,14 +5,28 @@ let activeBackendPort: number | null = (() => {
 })();
 
 const getAuthHeaders = () => {
-    const token = localStorage.getItem('token');
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+    const selectedCompany = typeof localStorage !== 'undefined' ? (localStorage.getItem('selectedCompany') || 'all') : 'all';
     return {
         'Content-Type': 'application/json',
         'Authorization': token ? `Bearer ${token}` : '',
+        'X-Selected-Company': selectedCompany,
     };
 };
 
 export const fetchWithPortFallback = async (endpoint: string, options: RequestInit = {}): Promise<Response> => {
+    const selectedCompany = typeof localStorage !== 'undefined' ? (localStorage.getItem('selectedCompany') || 'all') : 'all';
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+    const mergedHeaders: Record<string, string> = {
+        ...(options.headers as Record<string, string> || {}),
+    };
+    if (!mergedHeaders['X-Selected-Company']) {
+        mergedHeaders['X-Selected-Company'] = selectedCompany;
+    }
+    if (token && !mergedHeaders['Authorization']) {
+        mergedHeaders['Authorization'] = `Bearer ${token}`;
+    }
+    const finalOptions: RequestInit = { ...options, headers: mergedHeaders };
     const path = endpoint.startsWith('/') ? endpoint : '/' + endpoint;
     const isCapacitor = typeof window !== 'undefined' && !!(window as any).Capacitor;
     const isLocalNativeHost = typeof window !== 'undefined' && (
@@ -26,7 +40,7 @@ export const fetchWithPortFallback = async (endpoint: string, options: RequestIn
     if (customApiUrl) {
         try {
             const baseUrl = customApiUrl.replace(/\/api\/?$/, '');
-            const res = await fetch(`${baseUrl}/api${path}`, options);
+            const res = await fetch(`${baseUrl}/api${path}`, finalOptions);
             if (res.ok || res.status < 500) return res;
         } catch {}
     }
@@ -54,7 +68,7 @@ export const fetchWithPortFallback = async (endpoint: string, options: RequestIn
                 const cleanHost = host.endsWith('/') ? host.slice(0, -1) : host;
                 const url = cleanHost.endsWith('/api') ? `${cleanHost}${path}` : `${cleanHost}/api${path}`;
                 const res = await fetch(url, {
-                    ...options,
+                    ...finalOptions,
                     signal: options.signal || controller.signal,
                 });
                 clearTimeout(timer);
@@ -67,7 +81,7 @@ export const fetchWithPortFallback = async (endpoint: string, options: RequestIn
 
     // 3. Regular Web Production Environment
     if (import.meta.env.PROD && !isCapacitor && !isLocalNativeHost) {
-        return fetch(`/api${path}`, options);
+        return fetch(`/api${path}`, finalOptions);
     }
 
     // 4. Fast path: try active port first
@@ -76,7 +90,7 @@ export const fetchWithPortFallback = async (endpoint: string, options: RequestIn
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), 10000);
             const res = await fetch(`http://localhost:${activeBackendPort}/api${path}`, {
-                ...options,
+                ...finalOptions,
                 signal: options.signal || controller.signal,
             });
             clearTimeout(timer);
@@ -95,7 +109,7 @@ export const fetchWithPortFallback = async (endpoint: string, options: RequestIn
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), 10000);
             const res = await fetch(`http://localhost:${port}/api${path}`, {
-                ...options,
+                ...finalOptions,
                 signal: options.signal || controller.signal,
             });
             clearTimeout(timer);

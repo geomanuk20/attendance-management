@@ -16,7 +16,7 @@ const getEmployees = asyncHandler(async (req, res) => {
         await ensureSeedData();
         employees = await Employee.find({});
     }
-    const scope = getCompanyScope(req.user);
+    const scope = getCompanyScope(req.user, req);
     if (scope) {
         employees = employees.filter((emp) => matchesCompanyScope(emp, scope));
     }
@@ -197,7 +197,7 @@ const updatePreferences = asyncHandler(async (req, res) => {
 // @access  Any logged-in user
 const getEmployeeNames = asyncHandler(async (req, res) => {
     let employees = await Employee.find({}).select('_id name department companyName role').sort({ name: 1 });
-    const scope = getCompanyScope(req.user);
+    const scope = getCompanyScope(req.user, req);
     if (scope) {
         employees = employees.filter((emp) => matchesCompanyScope(emp, scope));
     }
