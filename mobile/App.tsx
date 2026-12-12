@@ -1340,7 +1340,7 @@ function AppContent() {
       if (user) {
         await loadAllData(user);
       }
-      await Promise.all([checkForUpdates(), fetchLocalWeather()]);
+      await Promise.all([checkForUpdates(), fetchLocalWeather(), loadFaceSettings()]);
     } catch (e) {
       console.error(e);
     } finally {
@@ -1396,6 +1396,7 @@ function AppContent() {
   // Calendar Widget state
   const [calendarDate, setCalendarDate] = useState(new Date());
   const [holidayModalVisible, setHolidayModalVisible] = useState(false);
+  const [companyHolidays, setCompanyHolidays] = useState<any[] | null>(null);
   const [leaveBalanceModalVisible, setLeaveBalanceModalVisible] = useState(false);
   const [notificationModalVisible, setNotificationModalVisible] = useState(false);
   const [notificationsRead, setNotificationsRead] = useState(false);
@@ -1639,6 +1640,13 @@ function AppContent() {
       if (stored !== null) {
         setQuickFaceScanLoginEnabled(stored === 'true');
       }
+      const storedHolidays = await AsyncStorage.getItem('cachedCompanyHolidays');
+      if (storedHolidays) {
+        try {
+          const parsedH = JSON.parse(storedHolidays);
+          if (Array.isArray(parsedH)) setCompanyHolidays(parsedH);
+        } catch {}
+      }
       try {
         const res = await fetchWithFallback('/company-settings');
         if (res && res.ok) {
@@ -1647,6 +1655,32 @@ function AppContent() {
             const isEnabled = Boolean(data.quickFaceScanLoginEnabled);
             setQuickFaceScanLoginEnabled(isEnabled);
             await AsyncStorage.setItem('quickFaceScanLoginEnabled', isEnabled ? 'true' : 'false');
+          }
+          if (data && Array.isArray(data.holidays) && data.holidays.length > 0) {
+            const active = data.holidays
+              .filter((h: any) => h.enabled !== false)
+              .map((h: any) => {
+                let formatted = h.formatted || h.date || '';
+                let day = h.day || '';
+                if (!h.formatted && h.date) {
+                  const d = new Date(`${h.date}T00:00:00`);
+                  if (!isNaN(d.getTime())) {
+                    formatted = d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+                    if (!day) day = d.toLocaleDateString('en-US', { weekday: 'long' });
+                  }
+                }
+                return {
+                  id: h.id || `${h.name}-${h.date}`,
+                  name: h.name,
+                  date: h.date,
+                  formatted,
+                  day,
+                  badge: h.type || h.badge || 'Company Holiday',
+                  icon: h.icon || '📅',
+                };
+              });
+            setCompanyHolidays(active);
+            await AsyncStorage.setItem('cachedCompanyHolidays', JSON.stringify(active));
           }
         }
       } catch (e) {
@@ -2796,10 +2830,15 @@ function AppContent() {
     { id: '14', name: 'May Day (Labor Day)', date: '2027-05-01', formatted: 'May 1st, 2027', day: 'Saturday', badge: 'Public Holiday', icon: '🔨' },
   ];
 
+  const activeHolidaysList = companyHolidays ?? COMPANY_HOLIDAYS_LIST;
+
   const getNextHoliday = () => {
+    if (activeHolidaysList.length === 0) {
+      return { name: 'None Scheduled', formatted: 'No company holidays selected', date: '', day: '', badge: '', icon: '📅' };
+    }
     const todayStr = getLocalDateStr();
-    const upcoming = COMPANY_HOLIDAYS_LIST.find((h) => h.date >= todayStr);
-    return upcoming || COMPANY_HOLIDAYS_LIST[0];
+    const upcoming = activeHolidaysList.find((h) => h.date >= todayStr);
+    return upcoming || activeHolidaysList[0];
   };
 
   const parseTimeToDate = (timeValue: any, baseDate = new Date()) => {
@@ -3689,160 +3728,160 @@ function AppContent() {
         paddingBottom: isDashboardTab && user?.role !== 'superadmin' && user?.role !== 'admin' && user?.role !== 'hr' ? 22 : 10,
       }}
     >
-          {activeTab === 'dashboard' && <AnimatedWeatherBackdrop icon={weatherInfo?.icon} />}
+      {activeTab === 'dashboard' && <AnimatedWeatherBackdrop icon={weatherInfo?.icon} />}
 
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={{ fontSize: 13, fontWeight: '500', color: activeTab === 'dashboard' ? 'rgba(255,255,255,0.82)' : theme.textSub }}>
-                {(() => {
-                  const d = new Date();
-                  const weekday = d.toLocaleDateString('en-US', { weekday: 'long' });
-                  const dayNum = d.getDate();
-                  const monthName = d.toLocaleDateString('en-US', { month: 'long' });
-                  return `${weekday}, ${dayNum} ${monthName}`;
-                })()}
-              </Text>
-              <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '700', color: activeTab === 'dashboard' ? '#ffffff' : theme.text, marginTop: 2, letterSpacing: -0.2 }}>
-                Welcome, {formatName(user.name)}
-              </Text>
-              <TouchableOpacity
-                activeOpacity={0.75}
-                onPress={fetchLocalWeather}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 }}
-              >
-                <SettingsVectorIcon
-                  name="mappin"
-                  color={activeTab === 'dashboard' ? 'rgba(255,255,255,0.88)' : '#6366f1'}
-                  size={12}
-                />
-                <Text
-                  numberOfLines={1}
-                  style={{
-                    fontSize: 12,
-                    fontWeight: '600',
-                    color: activeTab === 'dashboard' ? 'rgba(255,255,255,0.88)' : theme.textSub,
-                  }}
-                >
-                  {weatherInfo?.city || 'Locating...'}
-                </Text>
-              </TouchableOpacity>
-            </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <View style={{ flex: 1, paddingRight: 12 }}>
+          <Text style={{ fontSize: 13, fontWeight: '500', color: activeTab === 'dashboard' ? 'rgba(255,255,255,0.82)' : theme.textSub }}>
+            {(() => {
+              const d = new Date();
+              const weekday = d.toLocaleDateString('en-US', { weekday: 'long' });
+              const dayNum = d.getDate();
+              const monthName = d.toLocaleDateString('en-US', { month: 'long' });
+              return `${weekday}, ${dayNum} ${monthName}`;
+            })()}
+          </Text>
+          <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '700', color: activeTab === 'dashboard' ? '#ffffff' : theme.text, marginTop: 2, letterSpacing: -0.2 }}>
+            Welcome, {formatName(user.name)}
+          </Text>
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={fetchLocalWeather}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 }}
+          >
+            <SettingsVectorIcon
+              name="mappin"
+              color={activeTab === 'dashboard' ? 'rgba(255,255,255,0.88)' : '#6366f1'}
+              size={12}
+            />
+            <Text
+              numberOfLines={1}
+              style={{
+                fontSize: 12,
+                fontWeight: '600',
+                color: activeTab === 'dashboard' ? 'rgba(255,255,255,0.88)' : theme.textSub,
+              }}
+            >
+              {weatherInfo?.city || 'Locating...'}
+            </Text>
+          </TouchableOpacity>
+        </View>
 
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <TouchableOpacity
-                onPress={() => {
-                  setNotificationModalVisible(true);
-                  setNotificationsRead(true);
-                }}
-                activeOpacity={0.75}
-                style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: 21,
-                  backgroundColor: activeTab === 'dashboard' ? 'rgba(255,255,255,0.16)' : (isDarkMode ? theme.cardBg : '#ffffff'),
-                  borderWidth: 1,
-                  borderColor: activeTab === 'dashboard' ? 'rgba(255,255,255,0.28)' : theme.border,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <View style={{ position: 'relative' }}>
-                  <SettingsVectorIcon name="notifications" color={activeTab === 'dashboard' ? '#ffffff' : theme.text} size={20} />
-                  {!notificationsRead && (
-                    <View
-                      style={{
-                        position: 'absolute',
-                        top: -1,
-                        right: 0,
-                        width: 8,
-                        height: 8,
-                        borderRadius: 4,
-                        backgroundColor: '#ef4444',
-                        borderWidth: 1.5,
-                        borderColor: activeTab === 'dashboard' ? '#1e293b' : (isDarkMode ? theme.cardBg : '#ffffff'),
-                      }}
-                    />
-                  )}
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => {
-                  setSettingsView('personal');
-                  setActiveTab('settings');
-                }}
-                activeOpacity={0.8}
-                style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: 21,
-                  backgroundColor: '#6366f1',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  overflow: 'hidden',
-                  borderWidth: 1.5,
-                  borderColor: 'rgba(255,255,255,0.5)',
-                }}
-              >
-                {user?.faceImage ? (
-                  <Image source={{ uri: user.faceImage }} style={{ width: '100%', height: '100%', resizeMode: 'cover' }} />
-                ) : (
-                  <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: '800' }}>
-                    {(user?.name || 'U').split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase()}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {activeTab === 'dashboard' && user?.role !== 'superadmin' && user?.role !== 'admin' && user?.role !== 'hr' && (
-            <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 14 }}>
-              <TouchableOpacity activeOpacity={0.75} onPress={fetchLocalWeather} style={{ flex: 1, paddingRight: 10 }}>
-                {weatherInfo ? (
-                  <View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                      <SettingsVectorIcon name={weatherInfo.icon === 'snow' ? 'cloud' : weatherInfo.icon} color="#ffffff" size={28} />
-                      <Text style={{ fontSize: 34, fontWeight: '700', color: '#ffffff', lineHeight: 38, letterSpacing: -0.8 }}>
-                        {weatherInfo.temp}°
-                      </Text>
-                    </View>
-                    <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '600', color: 'rgba(255,255,255,0.88)', marginTop: 3 }}>
-                      {weatherInfo.label} • {weatherInfo.city}
-                      {typeof weatherInfo.high === 'number' && typeof weatherInfo.low === 'number'
-                        ? ` • H:${weatherInfo.high}° L:${weatherInfo.low}°`
-                        : ''}
-                    </Text>
-                  </View>
-                ) : (
-                  <Text style={{ fontSize: 28, fontWeight: '700', color: '#ffffff', lineHeight: 34, letterSpacing: -0.5 }}>
-                    {"Today's\nSummary"}
-                  </Text>
-                )}
-              </TouchableOpacity>
-              {clockedIn && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <TouchableOpacity
+            onPress={() => {
+              setNotificationModalVisible(true);
+              setNotificationsRead(true);
+            }}
+            activeOpacity={0.75}
+            style={{
+              width: 42,
+              height: 42,
+              borderRadius: 21,
+              backgroundColor: activeTab === 'dashboard' ? 'rgba(255,255,255,0.16)' : (isDarkMode ? theme.cardBg : '#ffffff'),
+              borderWidth: 1,
+              borderColor: activeTab === 'dashboard' ? 'rgba(255,255,255,0.28)' : theme.border,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <View style={{ position: 'relative' }}>
+              <SettingsVectorIcon name="notifications" color={activeTab === 'dashboard' ? '#ffffff' : theme.text} size={20} />
+              {!notificationsRead && (
                 <View
                   style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 6,
-                    backgroundColor: 'rgba(16,185,129,0.22)',
-                    borderColor: 'rgba(52,211,153,0.55)',
-                    borderWidth: 1,
-                    paddingHorizontal: 10,
-                    paddingVertical: 6,
-                    borderRadius: 20,
-                    marginBottom: 4,
+                    position: 'absolute',
+                    top: -1,
+                    right: 0,
+                    width: 8,
+                    height: 8,
+                    borderRadius: 4,
+                    backgroundColor: '#ef4444',
+                    borderWidth: 1.5,
+                    borderColor: activeTab === 'dashboard' ? '#1e293b' : (isDarkMode ? theme.cardBg : '#ffffff'),
                   }}
-                >
-                  <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#34d399' }} />
-                  <Text style={{ fontSize: 11, color: '#ecfdf5', fontWeight: '700' }}>
-                    {getLatestClockInTime() || '--'}{getTodayWorkedHours() ? ` • ${getTodayWorkedHours()}` : ''}
+                />
+              )}
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => {
+              setSettingsView('personal');
+              setActiveTab('settings');
+            }}
+            activeOpacity={0.8}
+            style={{
+              width: 42,
+              height: 42,
+              borderRadius: 21,
+              backgroundColor: '#6366f1',
+              alignItems: 'center',
+              justifyContent: 'center',
+              overflow: 'hidden',
+              borderWidth: 1.5,
+              borderColor: 'rgba(255,255,255,0.5)',
+            }}
+          >
+            {user?.faceImage ? (
+              <Image source={{ uri: user.faceImage }} style={{ width: '100%', height: '100%', resizeMode: 'cover' }} />
+            ) : (
+              <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: '800' }}>
+                {(user?.name || 'U').split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase()}
+              </Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {activeTab === 'dashboard' && user?.role !== 'superadmin' && user?.role !== 'admin' && user?.role !== 'hr' && (
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 14 }}>
+          <TouchableOpacity activeOpacity={0.75} onPress={fetchLocalWeather} style={{ flex: 1, paddingRight: 10 }}>
+            {weatherInfo ? (
+              <View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <SettingsVectorIcon name={weatherInfo.icon === 'snow' ? 'cloud' : weatherInfo.icon} color="#ffffff" size={28} />
+                  <Text style={{ fontSize: 34, fontWeight: '700', color: '#ffffff', lineHeight: 38, letterSpacing: -0.8 }}>
+                    {weatherInfo.temp}°
                   </Text>
                 </View>
-              )}
+                <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '600', color: 'rgba(255,255,255,0.88)', marginTop: 3 }}>
+                  {weatherInfo.label} • {weatherInfo.city}
+                  {typeof weatherInfo.high === 'number' && typeof weatherInfo.low === 'number'
+                    ? ` • H:${weatherInfo.high}° L:${weatherInfo.low}°`
+                    : ''}
+                </Text>
+              </View>
+            ) : (
+              <Text style={{ fontSize: 28, fontWeight: '700', color: '#ffffff', lineHeight: 34, letterSpacing: -0.5 }}>
+                {"Today's\nSummary"}
+              </Text>
+            )}
+          </TouchableOpacity>
+          {clockedIn && (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                backgroundColor: 'rgba(16,185,129,0.22)',
+                borderColor: 'rgba(52,211,153,0.55)',
+                borderWidth: 1,
+                paddingHorizontal: 10,
+                paddingVertical: 6,
+                borderRadius: 20,
+                marginBottom: 4,
+              }}
+            >
+              <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#34d399' }} />
+              <Text style={{ fontSize: 11, color: '#ecfdf5', fontWeight: '700' }}>
+                {getLatestClockInTime() || '--'}{getTodayWorkedHours() ? ` • ${getTodayWorkedHours()}` : ''}
+              </Text>
             </View>
           )}
         </View>
+      )}
+    </View>
   );
 
   return (
@@ -3924,253 +3963,245 @@ function AppContent() {
           <>
             {topMainHeader}
             {user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'hr' ? (
-            <View>
-              <Text style={[styles.sectionHeader, { color: theme.text }]}>Dashboard Overview</Text>
+              <View>
+                <Text style={[styles.sectionHeader, { color: theme.text }]}>Dashboard Overview</Text>
 
-              {/* 4 Cards in a grid layout (2 rows of 2 cards) */}
-              <View style={{ gap: 12 }}>
-                <View style={{ flexDirection: 'row', gap: 12 }}>
-                  <View style={[styles.card, { flex: 1, backgroundColor: theme.cardBg, borderColor: theme.border, padding: 14, marginBottom: 0 }]}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                      <Text style={{ fontSize: 11, color: theme.textSub, fontWeight: '500' }}>Total Employees</Text>
-                      <Text style={{ fontSize: 16 }}>👥</Text>
+                {/* 4 Cards in a grid layout (2 rows of 2 cards) */}
+                <View style={{ gap: 12 }}>
+                  <View style={{ flexDirection: 'row', gap: 12 }}>
+                    <View style={[styles.card, { flex: 1, backgroundColor: theme.cardBg, borderColor: theme.border, padding: 14, marginBottom: 0 }]}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                        <Text style={{ fontSize: 11, color: theme.textSub, fontWeight: '500' }}>Total Employees</Text>
+                        <Text style={{ fontSize: 16 }}>👥</Text>
+                      </View>
+                      <Text style={{ fontSize: 22, fontWeight: 'bold', color: theme.text }}>{employees.length}</Text>
+                      <Text style={{ fontSize: 10, color: '#22c55e', fontWeight: '500', marginTop: 4 }}>📈 Real-time data</Text>
                     </View>
-                    <Text style={{ fontSize: 22, fontWeight: 'bold', color: theme.text }}>{employees.length}</Text>
-                    <Text style={{ fontSize: 10, color: '#22c55e', fontWeight: '500', marginTop: 4 }}>📈 Real-time data</Text>
+
+                    <View style={[styles.card, { flex: 1, backgroundColor: theme.cardBg, borderColor: theme.border, padding: 14, marginBottom: 0 }]}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                        <Text style={{ fontSize: 11, color: theme.textSub, fontWeight: '500' }}>Present Today</Text>
+                        <Text style={{ fontSize: 16 }}>⏰</Text>
+                      </View>
+                      <Text style={{ fontSize: 22, fontWeight: 'bold', color: theme.text }}>
+                        {allAttendanceLogs.filter((a: any) => {
+                          const todayStr = getLocalDateStr();
+                          const logDate = a.date || (a.createdAt && a.createdAt.split('T')[0]) || '';
+                          return logDate.startsWith(todayStr);
+                        }).length}
+                      </Text>
+                      <Text style={{ fontSize: 10, color: '#818cf8', fontWeight: '500', marginTop: 4 }}>
+                        {employees.length > 0 ? Math.round((allAttendanceLogs.filter((a: any) => {
+                          const todayStr = getLocalDateStr();
+                          const logDate = a.date || (a.createdAt && a.createdAt.split('T')[0]) || '';
+                          return logDate.startsWith(todayStr);
+                        }).length / employees.length) * 100) : 0}% attendance rate
+                      </Text>
+                    </View>
                   </View>
 
-                  <View style={[styles.card, { flex: 1, backgroundColor: theme.cardBg, borderColor: theme.border, padding: 14, marginBottom: 0 }]}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                      <Text style={{ fontSize: 11, color: theme.textSub, fontWeight: '500' }}>Present Today</Text>
-                      <Text style={{ fontSize: 16 }}>⏰</Text>
+                  <View style={{ flexDirection: 'row', gap: 12 }}>
+                    <View style={[styles.card, { flex: 1, backgroundColor: theme.cardBg, borderColor: theme.border, padding: 14, marginBottom: 0 }]}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                        <Text style={{ fontSize: 11, color: theme.textSub, fontWeight: '500' }}>Monthly Payroll</Text>
+                        <Text style={{ fontSize: 16 }}>💵</Text>
+                      </View>
+                      <Text style={{ fontSize: 18, fontWeight: 'bold', color: theme.text }}>
+                        ₹{employees.reduce((sum, emp) => sum + (Number(emp.salary) || 0), 0).toLocaleString('en-IN')}
+                      </Text>
+                      <Text style={{ fontSize: 10, color: theme.textSub, fontWeight: '500', marginTop: 4 }}>Estimated</Text>
                     </View>
-                    <Text style={{ fontSize: 22, fontWeight: 'bold', color: theme.text }}>
-                      {allAttendanceLogs.filter((a: any) => {
-                        const todayStr = getLocalDateStr();
-                        const logDate = a.date || (a.createdAt && a.createdAt.split('T')[0]) || '';
-                        return logDate.startsWith(todayStr);
-                      }).length}
-                    </Text>
-                    <Text style={{ fontSize: 10, color: '#818cf8', fontWeight: '500', marginTop: 4 }}>
-                      {employees.length > 0 ? Math.round((allAttendanceLogs.filter((a: any) => {
-                        const todayStr = getLocalDateStr();
-                        const logDate = a.date || (a.createdAt && a.createdAt.split('T')[0]) || '';
-                        return logDate.startsWith(todayStr);
-                      }).length / employees.length) * 100) : 0}% attendance rate
-                    </Text>
+
+                    <View style={[styles.card, { flex: 1, backgroundColor: theme.cardBg, borderColor: theme.border, padding: 14, marginBottom: 0 }]}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                        <Text style={{ fontSize: 11, color: theme.textSub, fontWeight: '500' }}>Pending Requests</Text>
+                        <Text style={{ fontSize: 16 }}>📅</Text>
+                      </View>
+                      <Text style={{ fontSize: 22, fontWeight: 'bold', color: theme.text }}>
+                        {allLeaveRequests.filter((r: any) => r.status === 'Pending').length}
+                      </Text>
+                      <Text style={{ fontSize: 10, color: '#f59e0b', fontWeight: '500', marginTop: 4 }}>Needs approval</Text>
+                    </View>
                   </View>
                 </View>
 
-                <View style={{ flexDirection: 'row', gap: 12 }}>
-                  <View style={[styles.card, { flex: 1, backgroundColor: theme.cardBg, borderColor: theme.border, padding: 14, marginBottom: 0 }]}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                      <Text style={{ fontSize: 11, color: theme.textSub, fontWeight: '500' }}>Monthly Payroll</Text>
-                      <Text style={{ fontSize: 16 }}>💵</Text>
-                    </View>
-                    <Text style={{ fontSize: 18, fontWeight: 'bold', color: theme.text }}>
-                      ₹{employees.reduce((sum, emp) => sum + (Number(emp.salary) || 0), 0).toLocaleString('en-IN')}
-                    </Text>
-                    <Text style={{ fontSize: 10, color: theme.textSub, fontWeight: '500', marginTop: 4 }}>Estimated</Text>
-                  </View>
+                {/* Recent Activities Section */}
+                <View style={{ marginTop: 20 }}>
+                  <Text style={[styles.cardTitle, { color: theme.text, fontSize: 16, marginBottom: 10 }]}>🔔 Recent Activities</Text>
+                  <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border, paddingVertical: 8 }]}>
+                    {(() => {
+                      const activityList: any[] = [];
 
-                  <View style={[styles.card, { flex: 1, backgroundColor: theme.cardBg, borderColor: theme.border, padding: 14, marginBottom: 0 }]}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                      <Text style={{ fontSize: 11, color: theme.textSub, fontWeight: '500' }}>Pending Requests</Text>
-                      <Text style={{ fontSize: 16 }}>📅</Text>
-                    </View>
-                    <Text style={{ fontSize: 22, fontWeight: 'bold', color: theme.text }}>
-                      {allLeaveRequests.filter((r: any) => r.status === 'Pending').length}
-                    </Text>
-                    <Text style={{ fontSize: 10, color: '#f59e0b', fontWeight: '500', marginTop: 4 }}>Needs approval</Text>
-                  </View>
-                </View>
-              </View>
-
-              {/* Recent Activities Section */}
-              <View style={{ marginTop: 20 }}>
-                <Text style={[styles.cardTitle, { color: theme.text, fontSize: 16, marginBottom: 10 }]}>🔔 Recent Activities</Text>
-                <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border, paddingVertical: 8 }]}>
-                  {(() => {
-                    const activityList: any[] = [];
-
-                    // Attendance events
-                    allAttendanceLogs
-                      .filter((a: any) => a.clockIn)
-                      .slice(0, 10)
-                      .forEach((a: any) => {
-                        const name = a.employeeId?.name || 'Unknown Employee';
-                        const dateStr = a.date || (a.createdAt && a.createdAt.split('T')[0]) || '';
-                        if (a.clockIn) {
-                          activityList.push({
-                            id: `ci-${a._id}`,
-                            user: name,
-                            action: `Clocked in`,
-                            time: dateStr,
-                            icon: '⏰'
-                          });
-                        }
-                        if (a.clockOut) {
-                          activityList.push({
-                            id: `co-${a._id}`,
-                            user: name,
-                            action: `Clocked out`,
-                            time: dateStr,
-                            icon: '🚪'
-                          });
-                        }
-                      });
-
-                    // Leave requests
-                    allLeaveRequests
-                      .slice(0, 5)
-                      .forEach((l: any) => {
-                        const name = l.employeeId?.name || 'Unknown Employee';
-                        activityList.push({
-                          id: `lr-${l._id}`,
-                          user: name,
-                          action: `${l.leaveType || 'Leave'} — ${l.status || 'Pending'}`,
-                          time: l.startDate || '',
-                          icon: '📝'
+                      // Attendance events
+                      allAttendanceLogs
+                        .filter((a: any) => a.clockIn)
+                        .slice(0, 10)
+                        .forEach((a: any) => {
+                          const name = a.employeeId?.name || 'Unknown Employee';
+                          const dateStr = a.date || (a.createdAt && a.createdAt.split('T')[0]) || '';
+                          if (a.clockIn) {
+                            activityList.push({
+                              id: `ci-${a._id}`,
+                              user: name,
+                              action: `Clocked in`,
+                              time: dateStr,
+                              icon: '⏰'
+                            });
+                          }
+                          if (a.clockOut) {
+                            activityList.push({
+                              id: `co-${a._id}`,
+                              user: name,
+                              action: `Clocked out`,
+                              time: dateStr,
+                              icon: '🚪'
+                            });
+                          }
                         });
-                      });
 
-                    // Sort combined activities by time (descending)
-                    activityList.sort((a, b) => b.time.localeCompare(a.time));
-                    const sorted = activityList.slice(0, 5);
+                      // Leave requests
+                      allLeaveRequests
+                        .slice(0, 5)
+                        .forEach((l: any) => {
+                          const name = l.employeeId?.name || 'Unknown Employee';
+                          activityList.push({
+                            id: `lr-${l._id}`,
+                            user: name,
+                            action: `${l.leaveType || 'Leave'} — ${l.status || 'Pending'}`,
+                            time: l.startDate || '',
+                            icon: '📝'
+                          });
+                        });
 
-                    if (sorted.length === 0) {
-                      return <Text style={{ color: theme.textSub, textAlign: 'center', marginVertical: 12 }}>No recent activities found.</Text>;
-                    }
+                      // Sort combined activities by time (descending)
+                      activityList.sort((a, b) => b.time.localeCompare(a.time));
+                      const sorted = activityList.slice(0, 5);
 
-                    return sorted.map((act, index) => (
-                      <View key={act.id || index} style={[styles.listRow, { borderBottomWidth: index === sorted.length - 1 ? 0 : 1, borderBottomColor: theme.border, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
-                        <Text style={{ fontSize: 18 }}>{act.icon}</Text>
-                        <View style={{ flex: 1 }}>
-                          <Text style={{ color: theme.text, fontSize: 13, fontWeight: '600' }}>{act.user}</Text>
-                          <Text style={{ color: theme.textSub, fontSize: 11 }}>{act.action}</Text>
+                      if (sorted.length === 0) {
+                        return <Text style={{ color: theme.textSub, textAlign: 'center', marginVertical: 12 }}>No recent activities found.</Text>;
+                      }
+
+                      return sorted.map((act, index) => (
+                        <View key={act.id || index} style={[styles.listRow, { borderBottomWidth: index === sorted.length - 1 ? 0 : 1, borderBottomColor: theme.border, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                          <Text style={{ fontSize: 18 }}>{act.icon}</Text>
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ color: theme.text, fontSize: 13, fontWeight: '600' }}>{act.user}</Text>
+                            <Text style={{ color: theme.textSub, fontSize: 11 }}>{act.action}</Text>
+                          </View>
+                          <Text style={{ color: theme.textSub, fontSize: 10 }}>{act.time}</Text>
                         </View>
-                        <Text style={{ color: theme.textSub, fontSize: 10 }}>{act.time}</Text>
-                      </View>
-                    ));
-                  })()}
+                      ));
+                    })()}
+                  </View>
                 </View>
               </View>
-            </View>
-          ) : (
-            <View>
-              {/* Monthly Calendar Widget */}
-              {renderCalendar()}
+            ) : (
+              <View>
+                {/* Monthly Calendar Widget */}
+                {renderCalendar()}
 
-              {/* Summary Metrics Cards Under Calendar */}
-              <View style={{ marginTop: 16, gap: 14 }}>
-                {/* Hours Worked (This Week) */}
-                {(() => {
-                  const startStr = user?.workStartTime || '09:00';
-                  const endStr = user?.workEndTime || '18:00';
-                  const toMins = (s: string) => {
-                    const [h, m] = s.split(':').map((n) => parseInt(n, 10));
-                    return isNaN(h) || isNaN(m) ? null : h * 60 + m;
-                  };
-                  const sMins = toMins(startStr);
-                  const eMins = toMins(endStr);
-                  let dailyHours = 9;
-                  if (sMins !== null && eMins !== null) {
-                    const diff = eMins > sMins ? eMins - sMins : 24 * 60 - sMins + eMins;
-                    dailyHours = diff / 60;
-                  }
-                  const weeklyGoalHours = Math.round(dailyHours * 6 * 10) / 10 || 54;
-                  const shiftLabel = `${formatShiftTimePart(startStr, is24HourFormat) || startStr} - ${formatShiftTimePart(endStr, is24HourFormat) || endStr}`;
-                  return (
-                    <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border, padding: 16 }]}>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={{ fontSize: 13, color: theme.textSub, fontWeight: '500', marginBottom: 4 }}>
-                            Hours Worked (This Week)
-                          </Text>
-                          <Text style={{ fontSize: 28, fontWeight: 'bold', color: theme.text }}>
-                            {getWeeklyHours()}
-                          </Text>
+                {/* Summary Metrics Cards Under Calendar */}
+                <View style={{ marginTop: 16, gap: 14 }}>
+                  {/* Hours Worked (This Week) */}
+                  {(() => {
+                    const startStr = user?.workStartTime || '09:00';
+                    const endStr = user?.workEndTime || '18:00';
+                    const toMins = (s: string) => {
+                      const [h, m] = s.split(':').map((n) => parseInt(n, 10));
+                      return isNaN(h) || isNaN(m) ? null : h * 60 + m;
+                    };
+                    const sMins = toMins(startStr);
+                    const eMins = toMins(endStr);
+                    let dailyHours = 9;
+                    if (sMins !== null && eMins !== null) {
+                      const diff = eMins > sMins ? eMins - sMins : 24 * 60 - sMins + eMins;
+                      dailyHours = diff / 60;
+                    }
+                    const weeklyGoalHours = Math.round(dailyHours * 6 * 10) / 10 || 54;
+                    const shiftLabel = `${formatShiftTimePart(startStr, is24HourFormat) || startStr} - ${formatShiftTimePart(endStr, is24HourFormat) || endStr}`;
+                    return (
+                      <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border, padding: 16 }]}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 13, color: theme.textSub, fontWeight: '500', marginBottom: 4 }}>
+                              Hours Worked (This Week)
+                            </Text>
+                            <Text style={{ fontSize: 28, fontWeight: 'bold', color: theme.text }}>
+                              {getWeeklyHours()}
+                            </Text>
+                          </View>
+                          <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: isDarkMode ? '#1e293b' : '#e0f2fe', alignItems: 'center', justifyContent: 'center' }}>
+                            <SettingsVectorIcon name="clock" color={isDarkMode ? '#38bdf8' : '#0284c7'} size={20} />
+                          </View>
                         </View>
-                        <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: isDarkMode ? '#1e293b' : '#e0f2fe', alignItems: 'center', justifyContent: 'center' }}>
-                          <SettingsVectorIcon name="clock" color={isDarkMode ? '#38bdf8' : '#0284c7'} size={20} />
+
+                        {/* Progress Bar */}
+                        <View style={{ marginTop: 10, height: 8, borderRadius: 4, backgroundColor: isDarkMode ? '#27272a' : '#e2e8f0', overflow: 'hidden' }}>
+                          <View style={{ width: `${Math.min(100, Math.round((parseFloat(getWeeklyHours()) / weeklyGoalHours) * 100))}%`, height: '100%', backgroundColor: isDarkMode ? '#818cf8' : '#1e3a8a', borderRadius: 4 }} />
                         </View>
-                      </View>
-
-                      {/* Progress Bar */}
-                      <View style={{ marginTop: 10, height: 8, borderRadius: 4, backgroundColor: isDarkMode ? '#27272a' : '#e2e8f0', overflow: 'hidden' }}>
-                        <View style={{ width: `${Math.min(100, Math.round((parseFloat(getWeeklyHours()) / weeklyGoalHours) * 100))}%`, height: '100%', backgroundColor: isDarkMode ? '#818cf8' : '#1e3a8a', borderRadius: 4 }} />
-                      </View>
-                      <Text style={{ fontSize: 11, color: theme.textSub, marginTop: 6, fontWeight: '500' }}>
-                        Goal: {weeklyGoalHours} hours ({shiftLabel} Shift)
-                      </Text>
-                    </View>
-                  );
-                })()}
-
-                {/* Leave Balance */}
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => setLeaveBalanceModalVisible(true)}
-                  style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border, padding: 16 }]}
-                >
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <View style={{ flex: 1 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                        <Text style={{ fontSize: 13, color: theme.textSub, fontWeight: '500' }}>
-                          Leave Balance
+                        <Text style={{ fontSize: 11, color: theme.textSub, marginTop: 6, fontWeight: '500' }}>
+                          Goal: {weeklyGoalHours} hours ({shiftLabel} Shift)
                         </Text>
-                        <Text style={{ fontSize: 10, color: '#818cf8', fontWeight: 'bold' }}>• Tap to view breakdown</Text>
                       </View>
-                      <Text style={{ fontSize: 26, fontWeight: 'bold', color: theme.text }}>
-                        {getLeaveBalance()} Days
-                      </Text>
-                      <Text style={{ fontSize: 11, color: theme.textSub, marginTop: 4, fontWeight: '500' }}>
-                        Available for {new Date().toLocaleString('default', { month: 'long', year: 'numeric' })}
-                      </Text>
-                      {(() => {
-                        const lb = getLeaveBreakdown();
-                        return (
-                          <Text style={{ fontSize: 11, color: '#6366f1', marginTop: 4, fontWeight: '700' }}>
-                            CL: {lb.clLeft}/{lb.clQuota} • SL: {lb.slLeft}/{lb.slQuota} • PL: {lb.plLeft}/{lb.plQuota}
+                    );
+                  })()}
+
+                  {/* Leave Balance */}
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => setLeaveBalanceModalVisible(true)}
+                    style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border, padding: 16 }]}
+                  >
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                      <View style={{ flex: 1 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                          <Text style={{ fontSize: 13, color: theme.textSub, fontWeight: '500' }}>
+                            Leave Balance
                           </Text>
-                        );
-                      })()}
-                    </View>
-                    <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: isDarkMode ? '#2d2013' : '#fef3c7', alignItems: 'center', justifyContent: 'center' }}>
-                      <Text style={{ fontSize: 18 }}>📅</Text>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-
-                {/* Next Holiday */}
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => setHolidayModalVisible(true)}
-                  style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border, padding: 16 }]}
-                >
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <View style={{ flex: 1 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                        <Text style={{ fontSize: 13, color: theme.textSub, fontWeight: '500' }}>
-                          Next Holiday
+                          <Text style={{ fontSize: 10, color: '#818cf8', fontWeight: 'bold' }}>• Tap to view breakdown</Text>
+                        </View>
+                        <Text style={{ fontSize: 26, fontWeight: 'bold', color: theme.text }}>
+                          {getLeaveBalance()} Days
                         </Text>
-                        <Text style={{ fontSize: 10, color: '#818cf8', fontWeight: 'bold' }}>• Tap to view list</Text>
+                        <Text style={{ fontSize: 11, color: theme.textSub, marginTop: 4, fontWeight: '500' }}>
+                          Available for {new Date().toLocaleString('default', { month: 'long', year: 'numeric' })}
+                        </Text>
                       </View>
-                      <Text style={{ fontSize: 24, fontWeight: 'bold', color: theme.text }}>
-                        {getNextHoliday().name}
-                      </Text>
-                      <Text style={{ fontSize: 11, color: theme.textSub, marginTop: 4, fontWeight: '500' }}>
-                        {getNextHoliday().formatted}
-                      </Text>
+                      <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: isDarkMode ? '#2d2013' : '#fef3c7', alignItems: 'center', justifyContent: 'center' }}>
+                        <Text style={{ fontSize: 18 }}>📅</Text>
+                      </View>
                     </View>
-                    <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: isDarkMode ? '#143825' : '#dcfce7', alignItems: 'center', justifyContent: 'center' }}>
-                      <Text style={{ fontSize: 18 }}>📢</Text>
+                  </TouchableOpacity>
+
+                  {/* Next Holiday */}
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => setHolidayModalVisible(true)}
+                    style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border, padding: 16 }]}
+                  >
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                      <View style={{ flex: 1 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                          <Text style={{ fontSize: 13, color: theme.textSub, fontWeight: '500' }}>
+                            Next Holiday
+                          </Text>
+                          <Text style={{ fontSize: 10, color: '#818cf8', fontWeight: 'bold' }}>• Tap to view list</Text>
+                        </View>
+                        <Text style={{ fontSize: 24, fontWeight: 'bold', color: theme.text }}>
+                          {getNextHoliday().name}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: theme.textSub, marginTop: 4, fontWeight: '500' }}>
+                          {getNextHoliday().formatted}
+                        </Text>
+                      </View>
+                      <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: isDarkMode ? '#143825' : '#dcfce7', alignItems: 'center', justifyContent: 'center' }}>
+                        <Text style={{ fontSize: 18 }}>📢</Text>
+                      </View>
                     </View>
-                  </View>
-                </TouchableOpacity>
+                  </TouchableOpacity>
+                </View>
               </View>
-            </View>
-          )}
+            )}
           </>
         )}
 
@@ -6280,7 +6311,12 @@ function AppContent() {
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false} style={{ width: '100%' }}>
-              {COMPANY_HOLIDAYS_LIST.map((h, idx) => (
+              {activeHolidaysList.length === 0 ? (
+                <Text style={[styles.emptyText, { color: theme.textSub, textAlign: 'center', paddingVertical: 20 }]}>
+                  No company holidays selected.
+                </Text>
+              ) : (
+                activeHolidaysList.map((h, idx) => (
                 <View
                   key={h.id || idx}
                   style={{
@@ -6305,7 +6341,8 @@ function AppContent() {
                     <Text style={{ fontSize: 10, color: '#818cf8', fontWeight: 'bold' }}>{h.badge}</Text>
                   </View>
                 </View>
-              ))}
+                ))
+              )}
             </ScrollView>
 
             <TouchableOpacity style={[styles.cancelButton, { marginTop: 16, width: '100%', alignItems: 'center' }]} onPress={() => setHolidayModalVisible(false)}>

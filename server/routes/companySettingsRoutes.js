@@ -24,7 +24,7 @@ router.post('/', asyncHandler(async (req, res) => {
         officeLatitude, officeLongitude, allowedRadiusMeters,
         workStartTime, workEndTime,
         annualVacationDays, sickLeaveDays, personalDays,
-        quickFaceScanLoginEnabled, timezone
+        quickFaceScanLoginEnabled, timezone, holidays
     } = req.body;
 
     let settings = await CompanySettings.findOne();
@@ -45,6 +45,7 @@ router.post('/', asyncHandler(async (req, res) => {
         if (personalDays !== undefined) settings.personalDays = personalDays;
         if (quickFaceScanLoginEnabled !== undefined) settings.quickFaceScanLoginEnabled = quickFaceScanLoginEnabled;
         if (timezone !== undefined) settings.timezone = timezone;
+        if (Array.isArray(holidays)) settings.holidays = holidays;
         await settings.save();
     } else {
         settings = await CompanySettings.create(req.body);

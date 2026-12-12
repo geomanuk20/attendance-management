@@ -74,6 +74,8 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
     totalBalance: 16
   });
 
+  const [companyHolidays, setCompanyHolidays] = useState<any[]>(COMPANY_HOLIDAYS);
+
   const toLocalDateStr = (date: Date) => {
     const y = date.getFullYear();
     const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -82,8 +84,8 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
   };
 
   const todayDateStr = toLocalDateStr(new Date());
-  const upcomingHolidays = COMPANY_HOLIDAYS.filter(h => h.date >= todayDateStr);
-  const nextHoliday = upcomingHolidays.length > 0 ? upcomingHolidays[0] : COMPANY_HOLIDAYS[COMPANY_HOLIDAYS.length - 1];
+  const upcomingHolidays = companyHolidays.filter(h => h.date >= todayDateStr);
+  const nextHoliday = upcomingHolidays.length > 0 ? upcomingHolidays[0] : (companyHolidays[companyHolidays.length - 1] || COMPANY_HOLIDAYS[0]);
 
   const formatHolidayDate = (dateStr: string) => {
     try {
@@ -218,6 +220,13 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
   };
 
   useEffect(() => {
+    getCompanySettings().then((settings: any) => {
+      if (settings && Array.isArray(settings.holidays) && settings.holidays.length > 0) {
+        const active = settings.holidays.filter((h: any) => h.enabled !== false);
+        setCompanyHolidays(active);
+      }
+    }).catch(() => {});
+
     getEmployees().then(emps => {
       setAllEmployees(emps);
       const storedUser = localStorage.getItem('user');
@@ -780,7 +789,9 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
 
             {/* List of Holiday items */}
             <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px', paddingRight: '4px' }}>
-              {COMPANY_HOLIDAYS.map((holiday) => {
+              {companyHolidays.length === 0 ? (
+                <div className="p-6 text-center text-sm text-muted-foreground">No company holidays selected.</div>
+              ) : companyHolidays.map((holiday) => {
                 const isNext = holiday.id === nextHoliday?.id;
                 const isPast = holiday.date < todayDateStr;
                 const daysText = getDaysUntilText(holiday.date);

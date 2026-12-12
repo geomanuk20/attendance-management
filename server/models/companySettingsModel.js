@@ -16,6 +16,20 @@ const companySettingsSchema = mongoose.Schema({
     personalDays: { type: Number, default: 5 },
     quickFaceScanLoginEnabled: { type: Boolean, default: true },
     timezone: { type: String, default: 'Asia/Kolkata' },
+    holidays: {
+        type: [
+            {
+                id: { type: String },
+                name: { type: String },
+                date: { type: String },
+                day: { type: String },
+                type: { type: String, default: 'Public Holiday' },
+                icon: { type: String, default: '📅' },
+                enabled: { type: Boolean, default: true },
+            }
+        ],
+        default: [],
+    },
 }, {
     timestamps: true,
 });

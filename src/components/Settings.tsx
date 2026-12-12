@@ -40,6 +40,23 @@ interface SettingsProps {
   onDarkModeChange?: (val: boolean) => void;
 }
 
+const DEFAULT_COMPANY_HOLIDAYS = [
+  { id: '1', name: 'Independence Day', date: '2026-08-15', day: 'Saturday', type: 'National Holiday', icon: '🇮🇳', enabled: true },
+  { id: '2', name: 'Thiruvonam (Onam)', date: '2026-08-27', day: 'Thursday', type: 'Festival Holiday', icon: '🌾', enabled: true },
+  { id: '3', name: 'Sree Krishna Jayanthi', date: '2026-09-04', day: 'Friday', type: 'Festival Holiday', icon: '🪈', enabled: true },
+  { id: '4', name: 'Milad-un-Nabi (Id-e-Milad)', date: '2026-09-15', day: 'Tuesday', type: 'Festival Holiday', icon: '🌙', enabled: true },
+  { id: '5', name: 'Gandhi Jayanti', date: '2026-10-02', day: 'Friday', type: 'National Holiday', icon: '🕊️', enabled: true },
+  { id: '6', name: 'Mahanavami / Dussehra', date: '2026-10-20', day: 'Tuesday', type: 'Festival Holiday', icon: '✨', enabled: true },
+  { id: '7', name: 'Deepavali (Diwali)', date: '2026-11-08', day: 'Sunday', type: 'Festival Holiday', icon: '🪔', enabled: true },
+  { id: '8', name: 'Christmas', date: '2026-12-25', day: 'Friday', type: 'Festival Holiday', icon: '🎄', enabled: true },
+  { id: '9', name: 'New Year’s Day', date: '2027-01-01', day: 'Friday', type: 'Public Holiday', icon: '🎆', enabled: true },
+  { id: '10', name: 'Republic Day', date: '2027-01-26', day: 'Tuesday', type: 'National Holiday', icon: '🇮🇳', enabled: true },
+  { id: '11', name: 'Maha Shivratri', date: '2027-03-06', day: 'Saturday', type: 'Festival Holiday', icon: '🔱', enabled: true },
+  { id: '12', name: 'Eid al-Fitr (Ramzan)', date: '2027-03-10', day: 'Wednesday', type: 'Festival Holiday', icon: '🌙', enabled: true },
+  { id: '13', name: 'Vishu / Good Friday', date: '2027-04-14', day: 'Wednesday', type: 'Festival Holiday', icon: '🌿', enabled: true },
+  { id: '14', name: 'May Day (Labor Day)', date: '2027-05-01', day: 'Saturday', type: 'Public Holiday', icon: '🔨', enabled: true },
+];
+
 export function Settings({ userRole = 'admin', onLogout, currency = 'INR', onCurrencyChange, darkMode = false, onDarkModeChange }: SettingsProps) {
   const [emailNotifications, setEmailNotifications] = useState(true);
   const [pushNotifications, setPushNotifications] = useState(false);
@@ -75,6 +92,9 @@ export function Settings({ userRole = 'admin', onLogout, currency = 'INR', onCur
   const [sickLeaveDays, setSickLeaveDays] = useState('10');
   const [personalDays, setPersonalDays] = useState('5');
   const [timezone, setTimezone] = useState('Asia/Kolkata');
+  const [companyHolidays, setCompanyHolidays] = useState<any[]>(DEFAULT_COMPANY_HOLIDAYS);
+  const [newHolidayName, setNewHolidayName] = useState('');
+  const [newHolidayDate, setNewHolidayDate] = useState('');
   const [companySaving, setCompanySaving] = useState(false);
   const [activeSettingsTab, setActiveSettingsTab] = useState('general');
 
@@ -92,6 +112,7 @@ export function Settings({ userRole = 'admin', onLogout, currency = 'INR', onCur
           sickLeaveDays: Number(sickLeaveDays),
           personalDays: Number(personalDays),
           timezone,
+          holidays: companyHolidays,
         });
         toast.success('Settings saved successfully');
       } catch (err: any) {
@@ -143,6 +164,9 @@ export function Settings({ userRole = 'admin', onLogout, currency = 'INR', onCur
           setPersonalDays(String(data.personalDays ?? 5));
           if (data.timezone) {
             setTimezone(data.timezone);
+          }
+          if (Array.isArray(data.holidays) && data.holidays.length > 0) {
+            setCompanyHolidays(data.holidays);
           }
           if (data.quickFaceScanLoginEnabled !== undefined) {
             setQuickFaceScanLogin(Boolean(data.quickFaceScanLoginEnabled));
@@ -899,6 +923,105 @@ export function Settings({ userRole = 'admin', onLogout, currency = 'INR', onCur
                       </div>
                     </div>
                   </div>
+
+                  {/* Selected Company Holidays */}
+                  <div className="space-y-4 pt-4 border-t border-border">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h4 className="font-medium text-sm">Company Provided Holidays</h4>
+                        <p className="text-xs text-muted-foreground">
+                          Only selected holidays are provided and shown to employees.
+                        </p>
+                      </div>
+                      <span className="text-xs font-semibold text-primary">
+                        {companyHolidays.filter((h) => h.enabled !== false).length} / {companyHolidays.length} Selected
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-64 overflow-y-auto pr-1">
+                      {companyHolidays.map((h) => {
+                        const isEnabled = h.enabled !== false;
+                        return (
+                          <label
+                            key={h.id || `${h.name}-${h.date}`}
+                            className={`flex items-center justify-between gap-2 p-2.5 rounded-lg border text-sm cursor-pointer transition-colors ${
+                              isEnabled ? 'border-primary/40 bg-primary/5' : 'border-border bg-muted/20 opacity-60'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <input
+                                type="checkbox"
+                                checked={isEnabled}
+                                onChange={() => {
+                                  setCompanyHolidays((prev) =>
+                                    prev.map((item) =>
+                                      (item.id || `${item.name}-${item.date}`) === (h.id || `${h.name}-${h.date}`)
+                                        ? { ...item, enabled: !isEnabled }
+                                        : item
+                                    )
+                                  );
+                                }}
+                                className="h-4 w-4 accent-primary shrink-0"
+                              />
+                              <span className="text-base shrink-0">{h.icon || '📅'}</span>
+                              <div className="min-w-0">
+                                <div className="font-medium truncate">{h.name}</div>
+                                <div className="text-xs text-muted-foreground">{h.date} • {h.day}</div>
+                              </div>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 items-end pt-1">
+                      <div className="flex-1 min-w-[160px] space-y-1">
+                        <Label className="text-xs">Custom Holiday Name</Label>
+                        <Input
+                          placeholder="e.g. Foundation Day"
+                          value={newHolidayName}
+                          onChange={(e) => setNewHolidayName(e.target.value)}
+                        />
+                      </div>
+                      <div className="w-40 space-y-1">
+                        <Label className="text-xs">Date</Label>
+                        <Input
+                          type="date"
+                          value={newHolidayDate}
+                          onChange={(e) => setNewHolidayDate(e.target.value)}
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          if (!newHolidayName.trim() || !newHolidayDate) {
+                            toast.error('Enter holiday name and date');
+                            return;
+                          }
+                          const d = new Date(newHolidayDate + 'T00:00:00');
+                          const day = !isNaN(d.getTime()) ? d.toLocaleDateString('en-US', { weekday: 'long' }) : '';
+                          setCompanyHolidays((prev) => [
+                            ...prev,
+                            {
+                              id: String(Date.now()),
+                              name: newHolidayName.trim(),
+                              date: newHolidayDate,
+                              day,
+                              type: 'Company Holiday',
+                              icon: '🎉',
+                              enabled: true,
+                            },
+                          ]);
+                          setNewHolidayName('');
+                          setNewHolidayDate('');
+                        }}
+                      >
+                        + Add Holiday
+                      </Button>
+                    </div>
+                  </div>
+
                   <div className="pt-2">
                     <Button
                       className="gap-2 bg-indigo-600 hover:bg-indigo-700 text-white"
@@ -915,6 +1038,7 @@ export function Settings({ userRole = 'admin', onLogout, currency = 'INR', onCur
                             annualVacationDays: Number(annualVacationDays),
                             sickLeaveDays: Number(sickLeaveDays),
                             personalDays: Number(personalDays),
+                            holidays: companyHolidays,
                           });
                           toast.success('Company settings saved successfully');
                         } catch (err: any) {
