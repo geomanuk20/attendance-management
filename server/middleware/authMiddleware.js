@@ -67,4 +67,43 @@ const superAdmin = (req, res, next) => {
     }
 };
 
-export { protect, admin, superAdmin };
+const DEFAULT_COMPANY = 'Whiteswan TV News';
+
+const attachUserIfPresent = asyncHandler(async (req, res, next) => {
+    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+        try {
+            const token = req.headers.authorization.split(' ')[1];
+            if (token && token.trim().length > 0) {
+                let decoded;
+                try {
+                    decoded = jwt.verify(token, JWT_SECRET);
+                } catch {
+                    decoded = jwt.decode(token);
+                }
+                if (decoded && decoded.id) {
+                    const emp = await Employee.findById(decoded.id).select('-password');
+                    if (emp) req.user = emp;
+                }
+            }
+        } catch {
+            // Optional auth: ignore invalid tokens on public-compatible routes
+        }
+    }
+    next();
+});
+
+const getCompanyScope = (user) => {
+    if (!user || user.role === 'superadmin') return null;
+    if (user.role === 'hr' || user.role === 'admin') {
+        return String(user.companyName || DEFAULT_COMPANY).trim().toLowerCase();
+    }
+    return null;
+};
+
+const matchesCompanyScope = (empOrObj, scope) => {
+    if (!scope) return true;
+    const company = String(empOrObj?.companyName || DEFAULT_COMPANY).trim().toLowerCase();
+    return company === scope;
+};
+
+export { protect, admin, superAdmin, attachUserIfPresent, getCompanyScope, matchesCompanyScope, DEFAULT_COMPANY };

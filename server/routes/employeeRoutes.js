@@ -2,7 +2,7 @@ import express from 'express';
 import asyncHandler from 'express-async-handler';
 import Employee from '../models/employeeModel.js';
 import { ensureSeedData } from '../config/seedData.js';
-import { protect, admin } from '../middleware/authMiddleware.js';
+import { protect, admin, attachUserIfPresent, getCompanyScope, matchesCompanyScope, DEFAULT_COMPANY } from '../middleware/authMiddleware.js';
 import { analyzeFaceBuffer } from '../services/humanNodeService.js';
 
 const router = express.Router();
@@ -16,6 +16,10 @@ const getEmployees = asyncHandler(async (req, res) => {
         await ensureSeedData();
         employees = await Employee.find({});
     }
+    const scope = getCompanyScope(req.user);
+    if (scope) {
+        employees = employees.filter((emp) => matchesCompanyScope(emp, scope));
+    }
     res.json(employees);
 });
 
@@ -23,7 +27,7 @@ const getEmployees = asyncHandler(async (req, res) => {
 // @route   POST /api/employees
 // @access  Public
 const createEmployee = asyncHandler(async (req, res) => {
-    const { name, email, password, phone, department, position, role, employeeCode, salary, hireDate, address, emergencyContact, ctc, basicSalary, hra, otherAllowances, faceImage, faceEmbedding, employmentType, workStartTime, workEndTime, casualLeaveBalance, sickLeaveBalance, paidLeaveBalance } = req.body;
+    const { name, email, password, phone, department, position, role, employeeCode, companyName, salary, hireDate, address, emergencyContact, ctc, basicSalary, hra, otherAllowances, faceImage, faceEmbedding, employmentType, workStartTime, workEndTime, casualLeaveBalance, sickLeaveBalance, paidLeaveBalance } = req.body;
 
     const employeeExists = await Employee.findOne({ email });
 
@@ -55,6 +59,7 @@ const createEmployee = asyncHandler(async (req, res) => {
             position: position || 'Employee',
             role: role || 'employee',
             employeeCode: employeeCode || `WTN ${Math.floor(100 + Math.random() * 900)}`,
+            companyName: (companyName && String(companyName).trim()) || req.user?.companyName || DEFAULT_COMPANY,
             salary: salary || 0,
             hireDate: parsedHireDate,
             address: address || '',
@@ -125,6 +130,7 @@ const updateEmployee = asyncHandler(async (req, res) => {
         if (req.body.role) employee.role = req.body.role;
         if (req.body.employmentType !== undefined) employee.employmentType = req.body.employmentType;
         if (req.body.employeeCode !== undefined) employee.employeeCode = req.body.employeeCode;
+        if (req.body.companyName !== undefined) employee.companyName = String(req.body.companyName).trim() || DEFAULT_COMPANY;
         if (req.body.salary !== undefined) employee.salary = req.body.salary;
         if (req.body.status) employee.status = req.body.status;
         if (req.body.hireDate) {
@@ -184,7 +190,11 @@ const updatePreferences = asyncHandler(async (req, res) => {
 // @route   GET /api/employees/names
 // @access  Any logged-in user
 const getEmployeeNames = asyncHandler(async (req, res) => {
-    const employees = await Employee.find({}).select('_id name department').sort({ name: 1 });
+    let employees = await Employee.find({}).select('_id name department companyName role').sort({ name: 1 });
+    const scope = getCompanyScope(req.user);
+    if (scope) {
+        employees = employees.filter((emp) => matchesCompanyScope(emp, scope));
+    }
     res.json(employees);
 });
 
@@ -314,7 +324,7 @@ const downloadSalarySlip = asyncHandler(async (req, res) => {
     res.send(html);
 });
 
-router.route('/').get(getEmployees).post(protect, admin, createEmployee);
+router.route('/').get(attachUserIfPresent, getEmployees).post(protect, admin, createEmployee);
 router.route('/download-slip').get(downloadSalarySlip);
 router.route('/names').get(protect, getEmployeeNames);
 router.route('/:id').put(protect, updateEmployee).delete(protect, admin, deleteEmployee);

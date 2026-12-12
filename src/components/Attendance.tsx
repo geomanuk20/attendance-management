@@ -1632,11 +1632,14 @@ export function Attendance({ userRole = 'admin' }: AttendanceProps) {
           {editingRecord && (
             <div className="p-6 space-y-4">
               {/* Employee & Date Information Card */}
-              <div className="flex items-center justify-between gap-3 bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
-                <div className="flex items-center gap-3 min-w-0">
+              <div
+                className="flex items-center justify-between gap-3 bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80"
+                style={{ padding: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}
+              >
+                <div className="flex items-center gap-3 min-w-0" style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
                   <div
                     className="w-9 h-9 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs"
-                    style={{ width: '36px', height: '36px', minWidth: '36px', minHeight: '36px', borderRadius: '9999px', aspectRatio: '1/1' }}
+                    style={{ width: '36px', height: '36px', minWidth: '36px', minHeight: '36px', borderRadius: '9999px', aspectRatio: '1/1', backgroundColor: '#2563eb', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                   >
                     <span className="leading-none">
                       {(editingRecord.employeeId?.name || 'EM').substring(0, 2).toUpperCase()}
@@ -1651,14 +1654,18 @@ export function Attendance({ userRole = 'admin' }: AttendanceProps) {
                     </p>
                   </div>
                 </div>
-                <Badge variant="outline" className="text-xs font-mono font-bold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 shadow-xs shrink-0 whitespace-nowrap">
+                <Badge
+                  variant="outline"
+                  className="text-xs font-mono font-bold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 shadow-xs shrink-0 whitespace-nowrap"
+                  style={{ padding: '5px 10px' }}
+                >
                   📅 {editingRecord.date}
                 </Badge>
               </div>
 
               {/* Status Selector */}
               <div className="space-y-1.5">
-                <Label htmlFor="editStatus" className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                <Label htmlFor="editStatus" className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider" style={{ display: 'block', marginBottom: '6px' }}>
                   Attendance Status
                 </Label>
                 <Select value={editStatus} onValueChange={setEditStatus}>
@@ -1676,34 +1683,39 @@ export function Attendance({ userRole = 'admin' }: AttendanceProps) {
               </div>
 
               {/* Clock In and Clock Out Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div
+                className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
+                style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '14px' }}
+              >
                 <div className="space-y-1.5">
-                  <Label htmlFor="editClockIn" className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                  <Label htmlFor="editClockIn" className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider" style={{ display: 'block', marginBottom: '6px' }}>
                     Clock In Time
                   </Label>
-                  <div className="relative">
-                    <Clock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+                  <div className="relative flex items-center">
+                    <Clock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none z-10" style={{ left: '12px' }} />
                     <Input
                       id="editClockIn"
                       placeholder="09:30:00 AM"
                       value={editClockIn}
                       onChange={(e) => setEditClockIn(e.target.value)}
                       className="h-11 pl-10 pr-3 font-mono text-xs font-bold rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xs text-slate-900 dark:text-white w-full"
+                      style={{ height: '42px', paddingLeft: '36px' }}
                     />
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="editClockOut" className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                  <Label htmlFor="editClockOut" className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider" style={{ display: 'block', marginBottom: '6px' }}>
                     Clock Out Time
                   </Label>
-                  <div className="relative">
-                    <Clock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+                  <div className="relative flex items-center">
+                    <Clock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none z-10" style={{ left: '12px' }} />
                     <Input
                       id="editClockOut"
                       placeholder="06:30:00 PM"
                       value={editClockOut}
                       onChange={(e) => setEditClockOut(e.target.value)}
                       className="h-11 pl-10 pr-3 font-mono text-xs font-bold rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xs text-slate-900 dark:text-white w-full"
+                      style={{ height: '42px', paddingLeft: '36px' }}
                     />
                   </div>
                 </div>
@@ -1712,7 +1724,10 @@ export function Attendance({ userRole = 'admin' }: AttendanceProps) {
           )}
 
           {/* Footer Controls */}
-          <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-3">
+          <div
+            className="px-6 py-4 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-3"
+            style={{ padding: '16px 24px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '12px' }}
+          >
             <Button
               type="button"
               variant="outline"

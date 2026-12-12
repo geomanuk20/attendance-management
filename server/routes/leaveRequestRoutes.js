@@ -2,6 +2,7 @@ import express from 'express';
 import asyncHandler from 'express-async-handler';
 import LeaveRequest from '../models/leaveRequestModel.js';
 import Employee from '../models/employeeModel.js';
+import { attachUserIfPresent, getCompanyScope, matchesCompanyScope } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
@@ -16,7 +17,11 @@ const getLeaveRequests = asyncHandler(async (req, res) => {
         query = { employeeId };
     }
 
-    const leaveRequests = await LeaveRequest.find(query).sort({ startDate: -1, createdAt: -1 }).populate('employeeId', 'name position department');
+    let leaveRequests = await LeaveRequest.find(query).sort({ startDate: -1, createdAt: -1 }).populate('employeeId', 'name position department companyName');
+    const scope = !employeeId ? getCompanyScope(req.user) : null;
+    if (scope) {
+        leaveRequests = leaveRequests.filter((l) => l.employeeId && matchesCompanyScope(l.employeeId, scope));
+    }
     res.json(leaveRequests);
 });
 
@@ -88,7 +93,7 @@ const deleteLeaveRequest = asyncHandler(async (req, res) => {
     }
 });
 
-router.route('/').get(getLeaveRequests).post(createLeaveRequest);
+router.route('/').get(attachUserIfPresent, getLeaveRequests).post(createLeaveRequest);
 router.route('/:id').put(updateLeaveRequest).delete(deleteLeaveRequest);
 
 export default router;

@@ -3,6 +3,7 @@ import asyncHandler from 'express-async-handler';
 import Attendance from '../models/attendanceModel.js';
 import CompanySettings from '../models/companySettingsModel.js';
 import Employee from '../models/employeeModel.js';
+import { attachUserIfPresent, getCompanyScope, matchesCompanyScope } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
@@ -75,7 +76,11 @@ const getAttendance = asyncHandler(async (req, res) => {
         query.date = date; // Expects simplified date string "YYYY-MM-DD"
     }
 
-    const attendance = await Attendance.find(query).sort({ date: -1, createdAt: -1 }).populate('employeeId', 'name department employeeCode role position');
+    let attendance = await Attendance.find(query).sort({ date: -1, createdAt: -1 }).populate('employeeId', 'name department employeeCode role position companyName');
+    const scope = !employeeId ? getCompanyScope(req.user) : null;
+    if (scope) {
+        attendance = attendance.filter((rec) => rec.employeeId && matchesCompanyScope(rec.employeeId, scope));
+    }
     res.json(attendance);
 });
 
@@ -300,7 +305,7 @@ const updateAttendance = asyncHandler(async (req, res) => {
     res.json(populated || attendance);
 });
 
-router.route('/').get(getAttendance);
+router.route('/').get(attachUserIfPresent, getAttendance);
 router.post('/clockin', clockIn);
 router.post('/clockout', clockOut);
 router.put('/:id', updateAttendance);

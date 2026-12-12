@@ -1414,6 +1414,8 @@ function AppContent() {
   const [newEmpPassword, setNewEmpPassword] = useState('');
   const [newEmpPosition, setNewEmpPosition] = useState('');
   const [newEmpDepartment, setNewEmpDepartment] = useState('');
+  const [newEmpCode, setNewEmpCode] = useState('');
+  const [newEmpCompany, setNewEmpCompany] = useState('');
   const [newEmpCasualLeave, setNewEmpCasualLeave] = useState('6');
   const [newEmpSickLeave, setNewEmpSickLeave] = useState('6');
   const [newEmpPaidLeave, setNewEmpPaidLeave] = useState('6');
@@ -1966,12 +1968,21 @@ function AppContent() {
     }
   };
 
+  const matchesCompanyScope = (empObj: any, currentUser: any) => {
+    if (!currentUser || currentUser.role === 'superadmin') return true;
+    if (currentUser.role !== 'hr' && currentUser.role !== 'admin') return true;
+    const myCompany = String(currentUser.companyName || 'Whiteswan TV News').trim().toLowerCase();
+    const targetCompany = String(empObj?.companyName || 'Whiteswan TV News').trim().toLowerCase();
+    return targetCompany === myCompany;
+  };
+
   const fetchEmployeeData = async () => {
     try {
-      const list = await getEmployees();
-      setEmployees(list || []);
-      if (list && user) {
-        const myRecord = list.find((e: any) => (e._id || e.id) === (user._id || user.id));
+      const rawList = await getEmployees();
+      const list = Array.isArray(rawList) ? rawList.filter((e: any) => matchesCompanyScope(e, user)) : [];
+      setEmployees(list);
+      if (rawList && user) {
+        const myRecord = rawList.find((e: any) => (e._id || e.id) === (user._id || user.id));
         if (myRecord) {
           const remoteFace = isRealFaceImage(myRecord.faceImage) ? myRecord.faceImage : '';
           const localFace = isRealFaceImage(user?.faceImage) ? user.faceImage : (enrolledFaceUser?.faceImage || '');
@@ -2007,7 +2018,10 @@ function AppContent() {
   const fetchAllAttendance = async (retries = 2) => {
     try {
       const logs = await getAttendance();
-      setAllAttendanceLogs(logs || []);
+      const scoped = Array.isArray(logs)
+        ? logs.filter((rec: any) => matchesCompanyScope(rec.employeeId || rec, user))
+        : [];
+      setAllAttendanceLogs(scoped);
     } catch (err) {
       if (retries > 0) {
         setTimeout(() => fetchAllAttendance(retries - 1), 2000);
@@ -2047,7 +2061,10 @@ function AppContent() {
   const fetchAllLeaves = async (retries = 2) => {
     try {
       const leaves = await getLeaveRequests();
-      setAllLeaveRequests(sortLeavesDesc(leaves || []));
+      const scoped = Array.isArray(leaves)
+        ? leaves.filter((l: any) => matchesCompanyScope(l.employeeId || l, user))
+        : [];
+      setAllLeaveRequests(sortLeavesDesc(scoped));
     } catch (err) {
       if (retries > 0) {
         setTimeout(() => fetchAllLeaves(retries - 1), 2000);
@@ -5143,6 +5160,8 @@ function AppContent() {
                   setNewEmpPassword('');
                   setNewEmpPosition('');
                   setNewEmpDepartment('');
+                  setNewEmpCode('');
+                  setNewEmpCompany(user?.companyName || 'Whiteswan TV News');
                   setNewEmpCasualLeave('6');
                   setNewEmpSickLeave('6');
                   setNewEmpPaidLeave('6');
@@ -5174,9 +5193,11 @@ function AppContent() {
                   >
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.itemTitle, { color: theme.text }]}>{emp.name}</Text>
-                      <Text style={[styles.itemSub, { color: theme.textSub }]}>{emp.position} • {emp.department} • {emp.employmentType || 'Full-Time'}</Text>
+                      <Text style={[styles.itemSub, { color: theme.textSub }]}>
+                        {emp.position} • {emp.department}{emp.companyName ? ` • 🏢 ${emp.companyName}` : ''}
+                      </Text>
                       <Text style={[styles.itemDate, { color: theme.textSub }]}>
-                        {emp.email}{(emp.workStartTime || emp.workEndTime) ? ` • ⏰ ${emp.workStartTime || '--:--'} - ${emp.workEndTime || '--:--'}` : ''}
+                        {emp.employeeCode ? `${emp.employeeCode} • ` : ''}{emp.email}{(emp.workStartTime || emp.workEndTime) ? ` • ⏰ ${emp.workStartTime || '--:--'} - ${emp.workEndTime || '--:--'}` : ''}
                       </Text>
                       <Text style={[styles.itemDate, { color: '#6366f1', fontWeight: '600', marginTop: 2 }]}>
                         🌴 Leave: CL {emp.casualLeaveBalance ?? 6} • SL {emp.sickLeaveBalance ?? 6} • PL {emp.paidLeaveBalance ?? 6}
@@ -6997,6 +7018,29 @@ function AppContent() {
                 </View>
               </View>
 
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.label, { color: theme.textSub }]}>Employee ID</Text>
+                  <TextInput
+                    value={newEmpCode}
+                    onChangeText={setNewEmpCode}
+                    placeholder="e.g. WTN-026"
+                    placeholderTextColor={theme.textSub}
+                    style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.label, { color: theme.textSub }]}>Company Name</Text>
+                  <TextInput
+                    value={newEmpCompany}
+                    onChangeText={setNewEmpCompany}
+                    placeholder="Whiteswan TV News"
+                    placeholderTextColor={theme.textSub}
+                    style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
+                  />
+                </View>
+              </View>
+
               <Text style={[styles.label, { color: theme.text, marginTop: 4 }]}>Leave Balance Quota (Days)</Text>
               <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
                 <View style={{ flex: 1 }}>
@@ -7052,6 +7096,8 @@ function AppContent() {
                       password: newEmpPassword || 'welcome123',
                       position: newEmpPosition.trim() || 'Employee',
                       department: newEmpDepartment.trim() || 'Management',
+                      employeeCode: newEmpCode.trim() || undefined,
+                      companyName: newEmpCompany.trim() || user?.companyName || 'Whiteswan TV News',
                       role: 'employee',
                       casualLeaveBalance: Math.max(0, Number(newEmpCasualLeave) || 0),
                       sickLeaveBalance: Math.max(0, Number(newEmpSickLeave) || 0),

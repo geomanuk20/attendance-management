@@ -26,6 +26,10 @@ const employeeSchema = mongoose.Schema({
         type: String,
         default: '',
     },
+    companyName: {
+        type: String,
+        default: 'Whiteswan TV News',
+    },
     salary: {
         type: Number,
         required: true,

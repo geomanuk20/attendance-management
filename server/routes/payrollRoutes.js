@@ -2,6 +2,7 @@ import express from 'express';
 import asyncHandler from 'express-async-handler';
 import Payroll from '../models/payrollModel.js';
 import Employee from '../models/employeeModel.js';
+import { attachUserIfPresent, getCompanyScope, matchesCompanyScope } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
@@ -14,7 +15,11 @@ const getPayroll = asyncHandler(async (req, res) => {
     if (month) {
         query.month = month;
     }
-    const payrolls = await Payroll.find(query).populate('employeeId', 'name department position');
+    let payrolls = await Payroll.find(query).populate('employeeId', 'name department position companyName');
+    const scope = getCompanyScope(req.user);
+    if (scope) {
+        payrolls = payrolls.filter((p) => p.employeeId && matchesCompanyScope(p.employeeId, scope));
+    }
     res.json(payrolls);
 });
 
@@ -64,6 +69,6 @@ const createPayroll = asyncHandler(async (req, res) => {
     }
 });
 
-router.route('/').get(getPayroll).post(createPayroll);
+router.route('/').get(attachUserIfPresent, getPayroll).post(createPayroll);
 
 export default router;

@@ -92,6 +92,7 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
     department: '',
     role: 'employee', // Added role field
     employeeCode: '', // Employee ID
+    companyName: '', // Company Name
     salary: '', // Monthly Gross
     ctc: '', // Annual CTC
     basicSalary: '', // Annual Basic
@@ -147,8 +148,20 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
       const mappedData = data.map((emp: any) => ({
         ...emp,
         id: emp._id,
+        companyName: emp.companyName || 'Whiteswan TV News',
       }));
-      setEmployees(mappedData);
+      let scopedData = mappedData;
+      try {
+        const storedUser = localStorage.getItem('user');
+        if (storedUser) {
+          const parsedUser = JSON.parse(storedUser);
+          if (parsedUser?.role === 'hr' || parsedUser?.role === 'admin') {
+            const myCompany = String(parsedUser.companyName || 'Whiteswan TV News').trim().toLowerCase();
+            scopedData = mappedData.filter((e: any) => String(e.companyName || 'Whiteswan TV News').trim().toLowerCase() === myCompany);
+          }
+        }
+      } catch {}
+      setEmployees(scopedData);
     } catch (error) {
       console.error('Error fetching employees:', error);
       toast.error('Failed to load employees');
@@ -351,6 +364,7 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
       department: '',
       role: 'employee',
       employeeCode: '',
+      companyName: '',
       salary: '',
       ctc: '',
       basicSalary: '',
@@ -391,6 +405,7 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
         department: (formData.department || 'Engineering').charAt(0).toUpperCase() + (formData.department || 'Engineering').slice(1),
         role: formData.role || 'employee',
         employeeCode: formData.employeeCode || `WTN ${Math.floor(100 + Math.random() * 900)}`,
+        companyName: formData.companyName.trim() || 'Whiteswan TV News',
         salary: Number(formData.salary) || 0,
         ctc: Number(formData.ctc) || 0,
         basicSalary: Number(formData.basicSalary) || 0,
@@ -445,6 +460,7 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
       department: employee.department,
       role: employee.role || 'employee',
       employeeCode: employee.employeeCode || (employee._id ? `EMP-${employee._id.substring(0, 6).toUpperCase()}` : 'EMP-101'),
+      companyName: employee.companyName || 'Whiteswan TV News',
       salary: salaryVal,
       ctc: ctcStr,
       basicSalary: basicVal,
@@ -488,6 +504,7 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
         role: formData.role || selectedEmployee.role || 'employee',
         faceImage: formData.faceImage !== undefined ? formData.faceImage : (selectedEmployee.faceImage || ''),
         employeeCode: formData.employeeCode || selectedEmployee.employeeCode || `EMP-${String(empId).substring(0, 6).toUpperCase()}`,
+        companyName: formData.companyName.trim() || selectedEmployee.companyName || 'Whiteswan TV News',
         salary: Number(formData.salary) || 0,
         ctc: Number(formData.ctc) || 0,
         basicSalary: Number(formData.basicSalary) || 0,
@@ -793,17 +810,30 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
                     </Select>
                   </div>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="employeeCode" className="text-indigo-600 font-semibold flex items-center gap-1">
-                    🆔 Employee ID / Code
-                  </Label>
-                  <Input
-                    id="employeeCode"
-                    placeholder="e.g. EMP-101 or WS-2026 (Optional)"
-                    value={formData.employeeCode}
-                    onChange={handleInputChange}
-                    className="bg-indigo-50/50 border-indigo-200 font-mono font-bold"
-                  />
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="employeeCode" className="text-indigo-600 font-semibold flex items-center gap-1">
+                      🆔 Employee ID / Code
+                    </Label>
+                    <Input
+                      id="employeeCode"
+                      placeholder="e.g. WTN-101 or COMP2-101"
+                      value={formData.employeeCode}
+                      onChange={handleInputChange}
+                      className="bg-indigo-50/50 border-indigo-200 font-mono font-bold"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="companyName" className="font-semibold">
+                      Company Name
+                    </Label>
+                    <Input
+                      id="companyName"
+                      placeholder="e.g. Whiteswan TV News"
+                      value={formData.companyName}
+                      onChange={handleInputChange}
+                    />
+                  </div>
                 </div>
                 <div className="p-3 rounded-xl border border-border bg-muted/20 space-y-2">
                   <div className="flex items-center justify-between">
@@ -1325,17 +1355,30 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
               </div>
             </TabsContent>
             <TabsContent value="employment" className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="edit-employeeCode" className="text-indigo-600 font-semibold flex items-center gap-1">
-                  🆔 Employee ID / Code
-                </Label>
-                <Input
-                  id="employeeCode"
-                  placeholder="e.g. EMP-101 or WS-2026"
-                  value={formData.employeeCode}
-                  onChange={handleInputChange}
-                  className="bg-indigo-50/50 border-indigo-200 font-mono font-bold"
-                />
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="edit-employeeCode" className="text-indigo-600 font-semibold flex items-center gap-1">
+                    🆔 Employee ID / Code
+                  </Label>
+                  <Input
+                    id="employeeCode"
+                    placeholder="e.g. WTN-101 or COMP2-101"
+                    value={formData.employeeCode}
+                    onChange={handleInputChange}
+                    className="bg-indigo-50/50 border-indigo-200 font-mono font-bold"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="companyName" className="font-semibold">
+                    Company Name
+                  </Label>
+                  <Input
+                    id="companyName"
+                    placeholder="e.g. Whiteswan TV News"
+                    value={formData.companyName}
+                    onChange={handleInputChange}
+                  />
+                </div>
               </div>
 
               <div className="p-3 rounded-xl border border-border bg-muted/20 space-y-2">
