@@ -320,7 +320,9 @@ export function Attendance({ userRole = 'admin' }: AttendanceProps) {
     fetchAttendance(empIdToFetch);
     fetchLeaveData();
     fetchFreshUserProfile(targetEmpId, userEmail);
-    getEmployeeNames().then(setEmployeeList).catch(() => {});
+    getEmployeeNames().then((list: any[]) => {
+      setEmployeeList((Array.isArray(list) ? list : []).filter((e: any) => (e.role || '').toLowerCase() !== 'superadmin'));
+    }).catch(() => {});
 
     // Auto-polling every 5 seconds so mobile & employee clock-ins update live on admin dashboard
     const pollInterval = setInterval(() => {

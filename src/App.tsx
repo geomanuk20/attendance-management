@@ -8,6 +8,7 @@ import { Salary } from './components/Salary';
 import { LeaveRequests } from './components/LeaveRequests';
 import { Reports } from './components/Reports';
 import { EmployeeManagement } from './components/EmployeeManagement';
+import { LeaveBalanceManagement } from './components/LeaveBalanceManagement';
 import { Settings } from './components/Settings';
 
 import { Toaster } from './components/ui/sonner';
@@ -172,6 +173,8 @@ export default function App() {
         return <Reports currency={currency} />;
       case 'employees':
         return <EmployeeManagement currency={currency} />;
+      case 'leave-balance':
+        return <LeaveBalanceManagement />;
       case 'settings':
         return <Settings userRole={userRole!} onLogout={() => setCurrentUser(null)} currency={currency} onCurrencyChange={setCurrency} darkMode={darkMode} onDarkModeChange={setDarkMode} />;
       default:

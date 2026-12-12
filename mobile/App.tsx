@@ -23,6 +23,7 @@ import {
   Easing,
   BackHandler,
   ToastAndroid,
+  AppState,
 } from 'react-native';
 import Svg, { Circle, Path, Rect, Line, Polyline, Defs, LinearGradient, Stop } from 'react-native-svg';
 
@@ -679,6 +680,7 @@ import {
   updateLeaveRequest,
   getPayroll,
   createPayroll,
+  createEmployee,
   updateEmployee,
   API_URL,
   checkIsBackendReachable,
@@ -1231,9 +1233,20 @@ function AppContent() {
       }
       if (status !== 'granted') return;
 
-      const pos =
-        (await Location.getLastKnownPositionAsync()) ||
-        (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+      const servicesEnabled = await Location.hasServicesEnabledAsync().catch(() => true);
+      if (!servicesEnabled) return;
+
+      // Fast path: use last known position first, or Lowest/Balanced accuracy with a 4s timeout
+      let pos = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60 * 1000 }).catch(() => null);
+      if (!pos?.coords) {
+        pos = await Promise.race([
+          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000)),
+        ]).catch(() => null);
+      }
+      if (!pos?.coords) {
+        pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null);
+      }
       if (!pos?.coords) return;
 
       const { latitude, longitude } = pos.coords;
@@ -1282,17 +1295,44 @@ function AppContent() {
 
       const place = Array.isArray(geoRes) && geoRes[0] ? geoRes[0] : null;
       const city = place?.city || place?.subregion || place?.district || place?.region || 'Local';
-      setWeatherInfo({ temp, high, low, label, icon, color, city });
+      const nextWeather = { temp, high, low, label, icon, color, city };
+      setWeatherInfo(nextWeather);
+      AsyncStorage.setItem('cachedWeatherInfo', JSON.stringify(nextWeather)).catch(() => { });
     } catch {
       // Silently ignore offline/location errors for weather widget
     }
   };
 
   useEffect(() => {
+    AsyncStorage.getItem('cachedWeatherInfo')
+      .then((cached) => {
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (parsed && typeof parsed.temp === 'number') {
+            setWeatherInfo((prev) => prev || parsed);
+          }
+        }
+      })
+      .catch(() => { });
+
     fetchLocalWeather();
     const weatherInterval = setInterval(fetchLocalWeather, 15 * 60 * 1000);
-    return () => clearInterval(weatherInterval);
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        fetchLocalWeather();
+      }
+    });
+    return () => {
+      clearInterval(weatherInterval);
+      appStateSub.remove();
+    };
   }, []);
+
+  useEffect(() => {
+    if (user && activeTab === 'dashboard') {
+      fetchLocalWeather();
+    }
+  }, [user, activeTab]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -1363,6 +1403,20 @@ function AppContent() {
   const [empShiftStart, setEmpShiftStart] = useState('');
   const [empShiftEnd, setEmpShiftEnd] = useState('');
   const [savingShift, setSavingShift] = useState(false);
+  const [empCasualLeave, setEmpCasualLeave] = useState('6');
+  const [empSickLeave, setEmpSickLeave] = useState('6');
+  const [empPaidLeave, setEmpPaidLeave] = useState('6');
+  const [savingLeaveBalance, setSavingLeaveBalance] = useState(false);
+  const [addEmpModalVisible, setAddEmpModalVisible] = useState(false);
+  const [newEmpName, setNewEmpName] = useState('');
+  const [newEmpEmail, setNewEmpEmail] = useState('');
+  const [newEmpPassword, setNewEmpPassword] = useState('');
+  const [newEmpPosition, setNewEmpPosition] = useState('');
+  const [newEmpDepartment, setNewEmpDepartment] = useState('');
+  const [newEmpCasualLeave, setNewEmpCasualLeave] = useState('6');
+  const [newEmpSickLeave, setNewEmpSickLeave] = useState('6');
+  const [newEmpPaidLeave, setNewEmpPaidLeave] = useState('6');
+  const [creatingEmp, setCreatingEmp] = useState(false);
   const [selectedEmp, setSelectedEmp] = useState<any>(null);
   const [payrollModalVisible, setPayrollModalVisible] = useState(false);
   const [selectedEmpForPayroll, setSelectedEmpForPayroll] = useState<any>(null);
@@ -1407,6 +1461,10 @@ function AppContent() {
         setEmpAttendanceModalVisible(false);
         return true;
       }
+      if (addEmpModalVisible) {
+        setAddEmpModalVisible(false);
+        return true;
+      }
       if (payrollModalVisible) {
         setPayrollModalVisible(false);
         return true;
@@ -1446,6 +1504,7 @@ function AppContent() {
     holidayModalVisible,
     leaveModalVisible,
     empAttendanceModalVisible,
+    addEmpModalVisible,
     payrollModalVisible,
     updateModalVisible,
   ]);
@@ -2861,10 +2920,64 @@ function AppContent() {
     return totalHours.toFixed(1);
   };
 
+  const getLeaveDaysCount = (l: any) => {
+    const lt = (l.leaveType || l.type || '').toLowerCase();
+    if (lt.includes('half')) return 0.5;
+    if (typeof l.days === 'number' && l.days > 0) return l.days;
+    if (typeof l.duration === 'number' && l.duration > 0) return l.duration;
+    if (l.startDate && l.endDate) {
+      const s = new Date(l.startDate);
+      const e = new Date(l.endDate);
+      if (!isNaN(s.getTime()) && !isNaN(e.getTime())) {
+        const diff = Math.round((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+        if (diff > 0) return diff;
+      }
+    }
+    return 1;
+  };
+
+  const getLeaveBreakdown = () => {
+    const clQuota = Number(user?.casualLeaveBalance ?? 6);
+    const slQuota = Number(user?.sickLeaveBalance ?? 6);
+    const plQuota = Number(user?.paidLeaveBalance ?? 6);
+    const now = new Date();
+    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const approvedThisMonth = leaveRequests.filter((l) => {
+      if (l.status !== 'Approved') return false;
+      const rawDate = String(l.startDate || l.date || l.createdAt || '').split('T')[0];
+      return rawDate.startsWith(currentMonthKey);
+    });
+    const clTaken = approvedThisMonth
+      .filter((l) => (l.leaveType || '').toLowerCase().includes('casual'))
+      .reduce((acc, l) => acc + getLeaveDaysCount(l), 0);
+    const slTaken = approvedThisMonth
+      .filter((l) => (l.leaveType || '').toLowerCase().includes('sick'))
+      .reduce((acc, l) => acc + getLeaveDaysCount(l), 0);
+    const plTaken = approvedThisMonth
+      .filter((l) => (l.leaveType || '').toLowerCase().includes('paid'))
+      .reduce((acc, l) => acc + getLeaveDaysCount(l), 0);
+    const otherTaken = approvedThisMonth
+      .filter((l) => {
+        const lt = (l.leaveType || '').toLowerCase();
+        return !lt.includes('casual') && !lt.includes('sick') && !lt.includes('paid') && !lt.includes('week off');
+      })
+      .reduce((acc, l) => acc + getLeaveDaysCount(l), 0);
+    const clLeft = Math.max(0, Number((clQuota - clTaken).toFixed(1)));
+    const slLeft = Math.max(0, Number((slQuota - slTaken).toFixed(1)));
+    const plLeft = Math.max(0, Number((plQuota - plTaken - otherTaken).toFixed(1)));
+    return {
+      clQuota,
+      slQuota,
+      plQuota,
+      clLeft,
+      slLeft,
+      plLeft,
+      totalLeft: Number((clLeft + slLeft + plLeft).toFixed(1)),
+    };
+  };
+
   const getLeaveBalance = () => {
-    const totalQuota = 18;
-    const taken = leaveRequests.filter((l) => l.status === 'Approved').length;
-    return Math.max(0, totalQuota - taken);
+    return getLeaveBreakdown().totalLeft;
   };
 
   const getLatestClockInTime = () => {
@@ -3560,23 +3673,22 @@ function AppContent() {
 
   // --- MAIN APP SCREEN ---
   const statusBarOffset = Platform.OS === 'android' ? NativeStatusBar.currentHeight || 24 : 44;
-  return (
-    <View style={[styles.container, { backgroundColor: theme.bg, paddingTop: activeTab === 'dashboard' ? 0 : statusBarOffset }]}>
-      <StatusBar style={activeTab === 'dashboard' ? 'light' : (isDarkMode ? 'light' : 'dark')} />
-
-      {/* Top Header */}
-      {activeTab !== 'settings' ? (
-        <View
-          style={{
-            position: 'relative',
-            overflow: 'hidden',
-            borderBottomLeftRadius: activeTab === 'dashboard' ? 26 : 0,
-            borderBottomRightRadius: activeTab === 'dashboard' ? 26 : 0,
-            paddingHorizontal: 18,
-            paddingTop: activeTab === 'dashboard' ? statusBarOffset + 14 : 14,
-            paddingBottom: activeTab === 'dashboard' && user?.role !== 'superadmin' && user?.role !== 'admin' && user?.role !== 'hr' ? 22 : 10,
-          }}
-        >
+  const isDashboardTab = activeTab === 'dashboard';
+  const topMainHeader = (
+    <View
+      style={{
+        position: 'relative',
+        overflow: 'hidden',
+        borderBottomLeftRadius: isDashboardTab ? 26 : 0,
+        borderBottomRightRadius: isDashboardTab ? 26 : 0,
+        marginHorizontal: isDashboardTab ? -20 : 0,
+        marginTop: isDashboardTab ? -20 : 0,
+        marginBottom: isDashboardTab ? 16 : 0,
+        paddingHorizontal: 18,
+        paddingTop: isDashboardTab ? statusBarOffset + 14 : 14,
+        paddingBottom: isDashboardTab && user?.role !== 'superadmin' && user?.role !== 'admin' && user?.role !== 'hr' ? 22 : 10,
+      }}
+    >
           {activeTab === 'dashboard' && <AnimatedWeatherBackdrop icon={weatherInfo?.icon} />}
 
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -3731,7 +3843,16 @@ function AppContent() {
             </View>
           )}
         </View>
-      ) : settingsView !== 'menu' ? (
+  );
+
+  return (
+    <View style={[styles.container, { backgroundColor: theme.bg, paddingTop: activeTab === 'dashboard' ? 0 : statusBarOffset }]}>
+      <StatusBar style={activeTab === 'dashboard' ? 'light' : (isDarkMode ? 'light' : 'dark')} />
+
+      {/* Fixed Top Header only for non-dashboard tabs; dashboard header scrolls inside ScrollView */}
+      {activeTab !== 'dashboard' && activeTab !== 'settings' ? (
+        topMainHeader
+      ) : activeTab === 'settings' && settingsView !== 'menu' ? (
         <View style={[styles.headerContainer, { borderBottomColor: theme.border, paddingVertical: 12 }]}>
           <TouchableOpacity
             onPress={() => setSettingsView('menu')}
@@ -3800,7 +3921,9 @@ function AppContent() {
         }
       >
         {activeTab === 'dashboard' && (
-          user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'hr' ? (
+          <>
+            {topMainHeader}
+            {user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'hr' ? (
             <View>
               <Text style={[styles.sectionHeader, { color: theme.text }]}>Dashboard Overview</Text>
 
@@ -4002,8 +4125,16 @@ function AppContent() {
                         {getLeaveBalance()} Days
                       </Text>
                       <Text style={{ fontSize: 11, color: theme.textSub, marginTop: 4, fontWeight: '500' }}>
-                        Available for 2026
+                        Available for {new Date().toLocaleString('default', { month: 'long', year: 'numeric' })}
                       </Text>
+                      {(() => {
+                        const lb = getLeaveBreakdown();
+                        return (
+                          <Text style={{ fontSize: 11, color: '#6366f1', marginTop: 4, fontWeight: '700' }}>
+                            CL: {lb.clLeft}/{lb.clQuota} • SL: {lb.slLeft}/{lb.slQuota} • PL: {lb.plLeft}/{lb.plQuota}
+                          </Text>
+                        );
+                      })()}
                     </View>
                     <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: isDarkMode ? '#2d2013' : '#fef3c7', alignItems: 'center', justifyContent: 'center' }}>
                       <Text style={{ fontSize: 18 }}>📅</Text>
@@ -4039,7 +4170,8 @@ function AppContent() {
                 </TouchableOpacity>
               </View>
             </View>
-          )
+          )}
+          </>
         )}
 
         {activeTab === 'attendance' && (
@@ -4468,6 +4600,72 @@ function AppContent() {
                   <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '700' }}>+ Apply</Text>
                 </TouchableOpacity>
               </View>
+
+              {/* Leave Balance Card (CL / SL / PL) */}
+              {(() => {
+                const lb = getLeaveBreakdown();
+                return (
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() => setLeaveBalanceModalVisible(true)}
+                    style={[
+                      styles.card,
+                      {
+                        backgroundColor: theme.cardBg,
+                        borderColor: theme.border,
+                        borderRadius: 16,
+                        padding: 14,
+                        marginBottom: 12,
+                      },
+                    ]}
+                  >
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text }}>
+                        Leave Balance ({new Date().toLocaleString('default', { month: 'short', year: 'numeric' })})
+                      </Text>
+                      <View
+                        style={{
+                          backgroundColor: isDarkMode ? 'rgba(99,102,241,0.18)' : '#eef2ff',
+                          borderColor: isDarkMode ? 'rgba(129,140,248,0.35)' : '#c7d2fe',
+                          borderWidth: 1,
+                          paddingHorizontal: 10,
+                          paddingVertical: 3,
+                          borderRadius: 12,
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#6366f1' }}>
+                          {lb.totalLeft} Days Left
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      {[
+                        { code: 'CL', label: 'Casual', val: `${lb.clLeft}/${lb.clQuota}`, color: '#f97316', bg: isDarkMode ? 'rgba(249,115,22,0.14)' : '#fff7ed', border: isDarkMode ? 'rgba(249,115,22,0.3)' : '#fed7aa' },
+                        { code: 'SL', label: 'Sick', val: `${lb.slLeft}/${lb.slQuota}`, color: '#06b6d4', bg: isDarkMode ? 'rgba(6,182,212,0.14)' : '#ecfeff', border: isDarkMode ? 'rgba(6,182,212,0.3)' : '#a5f3fc' },
+                        { code: 'PL', label: 'Paid', val: `${lb.plLeft}/${lb.plQuota}`, color: '#8b5cf6', bg: isDarkMode ? 'rgba(139,92,246,0.14)' : '#f5f3ff', border: isDarkMode ? 'rgba(139,92,246,0.3)' : '#ddd6fe' },
+                      ].map((item) => (
+                        <View
+                          key={item.code}
+                          style={{
+                            flex: 1,
+                            backgroundColor: item.bg,
+                            borderColor: item.border,
+                            borderWidth: 1,
+                            borderRadius: 12,
+                            paddingVertical: 8,
+                            alignItems: 'center',
+                          }}
+                        >
+                          <Text style={{ fontSize: 15, fontWeight: '800', color: item.color }}>{item.val}</Text>
+                          <Text style={{ fontSize: 10, fontWeight: '600', color: theme.textSub, marginTop: 2 }}>
+                            {item.label} ({item.code})
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })()}
 
               {/* Quick Leave Summary Strip */}
               <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
@@ -4904,12 +5102,31 @@ function AppContent() {
 
         {activeTab === 'employees' && (
           <View>
-            <Text style={[styles.sectionHeader, { color: theme.text }]}>Employee Directory</Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <Text style={[styles.sectionHeader, { color: theme.text, marginBottom: 0 }]}>Employee Directory</Text>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => {
+                  setNewEmpName('');
+                  setNewEmpEmail('');
+                  setNewEmpPassword('');
+                  setNewEmpPosition('');
+                  setNewEmpDepartment('');
+                  setNewEmpCasualLeave('6');
+                  setNewEmpSickLeave('6');
+                  setNewEmpPaidLeave('6');
+                  setAddEmpModalVisible(true);
+                }}
+                style={{ backgroundColor: '#6366f1', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 }}
+              >
+                <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '700' }}>+ Add Staff</Text>
+              </TouchableOpacity>
+            </View>
             <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
               {employees.length === 0 ? (
                 <Text style={[styles.emptyText, { color: theme.textSub }]}>Loading employees...</Text>
               ) : (
-                employees.map((emp, index) => (
+                employees.filter((emp) => (emp.role || '').toLowerCase() !== 'superadmin').map((emp, index) => (
                   <TouchableOpacity
                     key={emp._id || index}
                     activeOpacity={0.7}
@@ -4917,6 +5134,9 @@ function AppContent() {
                       setSelectedEmp(emp);
                       setEmpShiftStart(emp.workStartTime || '');
                       setEmpShiftEnd(emp.workEndTime || '');
+                      setEmpCasualLeave(String(emp.casualLeaveBalance ?? 6));
+                      setEmpSickLeave(String(emp.sickLeaveBalance ?? 6));
+                      setEmpPaidLeave(String(emp.paidLeaveBalance ?? 6));
                       setEmpAttendanceModalVisible(true);
                     }}
                     style={[styles.listRow, { borderBottomColor: theme.border, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
@@ -4926,6 +5146,9 @@ function AppContent() {
                       <Text style={[styles.itemSub, { color: theme.textSub }]}>{emp.position} • {emp.department} • {emp.employmentType || 'Full-Time'}</Text>
                       <Text style={[styles.itemDate, { color: theme.textSub }]}>
                         {emp.email}{(emp.workStartTime || emp.workEndTime) ? ` • ⏰ ${emp.workStartTime || '--:--'} - ${emp.workEndTime || '--:--'}` : ''}
+                      </Text>
+                      <Text style={[styles.itemDate, { color: '#6366f1', fontWeight: '600', marginTop: 2 }]}>
+                        🌴 Leave: CL {emp.casualLeaveBalance ?? 6} • SL {emp.sickLeaveBalance ?? 6} • PL {emp.paidLeaveBalance ?? 6}
                       </Text>
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -6256,51 +6479,54 @@ function AppContent() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.cardTitle, { color: theme.text, marginBottom: 2, fontSize: 17 }]}>
-                  Leave Balance Breakdown ({new Date().getFullYear()})
+                  Leave Balance Breakdown ({new Date().toLocaleString('default', { month: 'short', year: 'numeric' })})
                 </Text>
-                <Text style={{ fontSize: 12, color: theme.textSub }}>Annual Leave Quota Allocation</Text>
+                <Text style={{ fontSize: 12, color: theme.textSub }}>Monthly Leave Quota Allocation</Text>
               </View>
             </View>
 
             <View style={{ gap: 10, marginBottom: 18 }}>
-              {[
-                {
-                  code: 'CL',
-                  title: 'Casual Leave (CL)',
-                  sub: 'Annual quota: 6 Days',
-                  value: '6 Days Left',
-                  color: '#f97316',
-                  bg: isDarkMode ? 'rgba(249,115,22,0.15)' : '#fff7ed',
-                  border: isDarkMode ? 'rgba(249,115,22,0.35)' : '#fed7aa',
-                },
-                {
-                  code: 'SL',
-                  title: 'Sick Leave (SL)',
-                  sub: 'Annual quota: 6 Days',
-                  value: '6 Days Left',
-                  color: '#06b6d4',
-                  bg: isDarkMode ? 'rgba(6,182,212,0.15)' : '#ecfeff',
-                  border: isDarkMode ? 'rgba(6,182,212,0.35)' : '#a5f3fc',
-                },
-                {
-                  code: 'PL',
-                  title: 'Paid Leave (PL)',
-                  sub: 'Annual quota: 6 Days',
-                  value: `${Math.max(0, getLeaveBalance() - 12)} Days Left`,
-                  color: '#8b5cf6',
-                  bg: isDarkMode ? 'rgba(139,92,246,0.15)' : '#f5f3ff',
-                  border: isDarkMode ? 'rgba(139,92,246,0.35)' : '#ddd6fe',
-                },
-                {
-                  code: 'WO',
-                  title: 'Week Off Policy',
-                  sub: 'Up to 4 Dates / Month',
-                  value: '4 / Month',
-                  color: isDarkMode ? '#94a3b8' : '#64748b',
-                  bg: isDarkMode ? 'rgba(148,163,184,0.14)' : '#f1f5f9',
-                  border: isDarkMode ? 'rgba(148,163,184,0.28)' : '#cbd5e1',
-                },
-              ].map((q) => (
+              {(() => {
+                const lb = getLeaveBreakdown();
+                return [
+                  {
+                    code: 'CL',
+                    title: 'Casual Leave (CL)',
+                    sub: `Monthly quota: ${lb.clQuota} Days`,
+                    value: `${lb.clLeft} Days Left`,
+                    color: '#f97316',
+                    bg: isDarkMode ? 'rgba(249,115,22,0.15)' : '#fff7ed',
+                    border: isDarkMode ? 'rgba(249,115,22,0.35)' : '#fed7aa',
+                  },
+                  {
+                    code: 'SL',
+                    title: 'Sick Leave (SL)',
+                    sub: `Monthly quota: ${lb.slQuota} Days`,
+                    value: `${lb.slLeft} Days Left`,
+                    color: '#06b6d4',
+                    bg: isDarkMode ? 'rgba(6,182,212,0.15)' : '#ecfeff',
+                    border: isDarkMode ? 'rgba(6,182,212,0.35)' : '#a5f3fc',
+                  },
+                  {
+                    code: 'PL',
+                    title: 'Paid Leave (PL)',
+                    sub: `Monthly quota: ${lb.plQuota} Days`,
+                    value: `${lb.plLeft} Days Left`,
+                    color: '#8b5cf6',
+                    bg: isDarkMode ? 'rgba(139,92,246,0.15)' : '#f5f3ff',
+                    border: isDarkMode ? 'rgba(139,92,246,0.35)' : '#ddd6fe',
+                  },
+                  {
+                    code: 'WO',
+                    title: 'Week Off Policy',
+                    sub: 'Up to 4 Dates / Month',
+                    value: '4 / Month',
+                    color: isDarkMode ? '#94a3b8' : '#64748b',
+                    bg: isDarkMode ? 'rgba(148,163,184,0.14)' : '#f1f5f9',
+                    border: isDarkMode ? 'rgba(148,163,184,0.28)' : '#cbd5e1',
+                  },
+                ];
+              })().map((q) => (
                 <View
                   key={q.code}
                   style={{
@@ -6532,6 +6758,87 @@ function AppContent() {
                   </View>
                 </View>
 
+                {/* Leave Balance Allocation (CL / SL / PL) */}
+                <View style={{ backgroundColor: theme.inputBg, borderColor: theme.border, borderWidth: 1, borderRadius: 10, padding: 10, marginBottom: 12 }}>
+                  <Text style={[styles.label, { color: theme.text, marginBottom: 6, fontSize: 12 }]}>
+                    🌴 Leave Balance Quota (CL / SL / PL Days)
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 10, color: theme.textSub, marginBottom: 2, fontWeight: '600' }}>CL</Text>
+                      <TextInput
+                        value={empCasualLeave}
+                        onChangeText={setEmpCasualLeave}
+                        keyboardType="numeric"
+                        placeholder="6"
+                        placeholderTextColor={theme.textSub}
+                        style={[styles.input, { backgroundColor: theme.cardBg, color: theme.text, borderColor: theme.border, marginBottom: 0, height: 36, fontSize: 12, textAlign: 'center' }]}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 10, color: theme.textSub, marginBottom: 2, fontWeight: '600' }}>SL</Text>
+                      <TextInput
+                        value={empSickLeave}
+                        onChangeText={setEmpSickLeave}
+                        keyboardType="numeric"
+                        placeholder="6"
+                        placeholderTextColor={theme.textSub}
+                        style={[styles.input, { backgroundColor: theme.cardBg, color: theme.text, borderColor: theme.border, marginBottom: 0, height: 36, fontSize: 12, textAlign: 'center' }]}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 10, color: theme.textSub, marginBottom: 2, fontWeight: '600' }}>PL</Text>
+                      <TextInput
+                        value={empPaidLeave}
+                        onChangeText={setEmpPaidLeave}
+                        keyboardType="numeric"
+                        placeholder="6"
+                        placeholderTextColor={theme.textSub}
+                        style={[styles.input, { backgroundColor: theme.cardBg, color: theme.text, borderColor: theme.border, marginBottom: 0, height: 36, fontSize: 12, textAlign: 'center' }]}
+                      />
+                    </View>
+                    <TouchableOpacity
+                      disabled={savingLeaveBalance}
+                      onPress={async () => {
+                        const targetId = selectedEmp._id || selectedEmp.id;
+                        if (!targetId) return;
+                        setSavingLeaveBalance(true);
+                        try {
+                          const clVal = Math.max(0, Number(empCasualLeave) || 0);
+                          const slVal = Math.max(0, Number(empSickLeave) || 0);
+                          const plVal = Math.max(0, Number(empPaidLeave) || 0);
+                          await updateEmployee(targetId, {
+                            casualLeaveBalance: clVal,
+                            sickLeaveBalance: slVal,
+                            paidLeaveBalance: plVal,
+                          });
+                          setSelectedEmp({ ...selectedEmp, casualLeaveBalance: clVal, sickLeaveBalance: slVal, paidLeaveBalance: plVal });
+                          setEmployees((prev: any[]) =>
+                            prev.map((e: any) =>
+                              (e._id || e.id) === targetId ? { ...e, casualLeaveBalance: clVal, sickLeaveBalance: slVal, paidLeaveBalance: plVal } : e
+                            )
+                          );
+                          if ((user?._id || user?.id) === targetId) {
+                            const updatedUser = { ...user, casualLeaveBalance: clVal, sickLeaveBalance: slVal, paidLeaveBalance: plVal };
+                            setUser(updatedUser);
+                            AsyncStorage.setItem('user', JSON.stringify(updatedUser)).catch(() => { });
+                          }
+                          Alert.alert('✅ Saved', `Leave balance updated for ${selectedEmp.name} (CL: ${clVal}, SL: ${slVal}, PL: ${plVal})`);
+                        } catch (err: any) {
+                          Alert.alert('Error', err?.message || 'Failed to update leave balance');
+                        } finally {
+                          setSavingLeaveBalance(false);
+                        }
+                      }}
+                      style={{ backgroundColor: '#6366f1', paddingHorizontal: 12, height: 36, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginTop: 14 }}
+                    >
+                      <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 12 }}>
+                        {savingLeaveBalance ? '...' : 'Save'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
                 <Text style={[styles.label, { color: theme.text, marginBottom: 8 }]}>
                   Attendance Logs - {new Date().toLocaleString('default', { month: 'long', year: 'numeric' })}
                 </Text>
@@ -6591,6 +6898,141 @@ function AppContent() {
                 </TouchableOpacity>
               </View>
             )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Add Staff + Leave Balance Modal (Admin) */}
+      <Modal visible={addEmpModalVisible} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: theme.cardBg, borderRadius: 20, padding: 18, maxHeight: '85%' }]}>
+            <Text style={[styles.cardTitle, { color: theme.text, fontSize: 18, marginBottom: 12 }]}>
+              Add Employee & Leave Balance
+            </Text>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <Text style={[styles.label, { color: theme.textSub }]}>Full Name *</Text>
+              <TextInput
+                value={newEmpName}
+                onChangeText={setNewEmpName}
+                placeholder="Employee Name"
+                placeholderTextColor={theme.textSub}
+                style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
+              />
+              <Text style={[styles.label, { color: theme.textSub }]}>Email *</Text>
+              <TextInput
+                value={newEmpEmail}
+                onChangeText={setNewEmpEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                placeholder="email@company.com"
+                placeholderTextColor={theme.textSub}
+                style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
+              />
+              <Text style={[styles.label, { color: theme.textSub }]}>Password</Text>
+              <TextInput
+                value={newEmpPassword}
+                onChangeText={setNewEmpPassword}
+                secureTextEntry
+                placeholder="Default: welcome123"
+                placeholderTextColor={theme.textSub}
+                style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
+              />
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.label, { color: theme.textSub }]}>Position</Text>
+                  <TextInput
+                    value={newEmpPosition}
+                    onChangeText={setNewEmpPosition}
+                    placeholder="Staff"
+                    placeholderTextColor={theme.textSub}
+                    style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.label, { color: theme.textSub }]}>Department</Text>
+                  <TextInput
+                    value={newEmpDepartment}
+                    onChangeText={setNewEmpDepartment}
+                    placeholder="Operations"
+                    placeholderTextColor={theme.textSub}
+                    style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border }]}
+                  />
+                </View>
+              </View>
+
+              <Text style={[styles.label, { color: theme.text, marginTop: 4 }]}>Leave Balance Quota (Days)</Text>
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 11, color: theme.textSub, marginBottom: 3 }}>Casual (CL)</Text>
+                  <TextInput
+                    value={newEmpCasualLeave}
+                    onChangeText={setNewEmpCasualLeave}
+                    keyboardType="numeric"
+                    style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border, marginBottom: 0, textAlign: 'center' }]}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 11, color: theme.textSub, marginBottom: 3 }}>Sick (SL)</Text>
+                  <TextInput
+                    value={newEmpSickLeave}
+                    onChangeText={setNewEmpSickLeave}
+                    keyboardType="numeric"
+                    style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border, marginBottom: 0, textAlign: 'center' }]}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 11, color: theme.textSub, marginBottom: 3 }}>Paid (PL)</Text>
+                  <TextInput
+                    value={newEmpPaidLeave}
+                    onChangeText={setNewEmpPaidLeave}
+                    keyboardType="numeric"
+                    style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.border, marginBottom: 0, textAlign: 'center' }]}
+                  />
+                </View>
+              </View>
+            </ScrollView>
+
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+              <TouchableOpacity
+                style={[styles.cancelButton, { flex: 1, backgroundColor: theme.inputBg }]}
+                onPress={() => setAddEmpModalVisible(false)}
+              >
+                <Text style={[styles.cancelButtonText, { color: theme.textSub }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={creatingEmp}
+                style={[styles.loginButton, { flex: 1, marginTop: 0 }]}
+                onPress={async () => {
+                  if (!newEmpName.trim() || !newEmpEmail.trim()) {
+                    Alert.alert('Required', 'Please enter employee name and email.');
+                    return;
+                  }
+                  setCreatingEmp(true);
+                  try {
+                    const created = await createEmployee({
+                      name: newEmpName.trim(),
+                      email: newEmpEmail.trim(),
+                      password: newEmpPassword || 'welcome123',
+                      position: newEmpPosition.trim() || 'Employee',
+                      department: newEmpDepartment.trim() || 'Management',
+                      role: 'employee',
+                      casualLeaveBalance: Math.max(0, Number(newEmpCasualLeave) || 0),
+                      sickLeaveBalance: Math.max(0, Number(newEmpSickLeave) || 0),
+                      paidLeaveBalance: Math.max(0, Number(newEmpPaidLeave) || 0),
+                    });
+                    setEmployees((prev: any[]) => [created, ...prev]);
+                    setAddEmpModalVisible(false);
+                    Alert.alert('✅ Added', `${created.name} added with CL: ${created.casualLeaveBalance ?? 6}, SL: ${created.sickLeaveBalance ?? 6}, PL: ${created.paidLeaveBalance ?? 6}`);
+                  } catch (err: any) {
+                    Alert.alert('Error', err?.message || 'Failed to add employee');
+                  } finally {
+                    setCreatingEmp(false);
+                  }
+                }}
+              >
+                <Text style={styles.loginButtonText}>{creatingEmp ? 'Saving...' : 'Add Employee'}</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>

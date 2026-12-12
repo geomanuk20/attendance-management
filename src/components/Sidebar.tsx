@@ -2,6 +2,7 @@ import {
   Clock,
   DollarSign,
   Calendar,
+  CalendarCheck,
   BarChart3,
   Users,
   Settings,
@@ -47,6 +48,7 @@ export function Sidebar({
     { id: 'leave', label: 'Leave Requests', icon: Calendar, roles: ['admin', 'employee', 'superadmin', 'hr'] },
     { id: 'reports', label: 'Reports', icon: BarChart3, roles: ['admin', 'superadmin', 'hr'] },
     { id: 'employees', label: 'Employees', icon: Users, roles: ['admin', 'superadmin', 'hr'] },
+    { id: 'leave-balance', label: 'Leave Balance', icon: CalendarCheck, roles: ['admin', 'superadmin', 'hr'] },
     { id: 'settings', label: 'Settings', icon: Settings, roles: ['admin', 'employee', 'superadmin', 'hr'] },
   ];
 

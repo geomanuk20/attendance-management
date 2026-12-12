@@ -103,6 +103,18 @@ const employeeSchema = mongoose.Schema({
     workEndTime: {
         type: String,
         default: '',
+    },
+    casualLeaveBalance: {
+        type: Number,
+        default: 6,
+    },
+    sickLeaveBalance: {
+        type: Number,
+        default: 6,
+    },
+    paidLeaveBalance: {
+        type: Number,
+        default: 6,
     }
 }, {
     timestamps: true,

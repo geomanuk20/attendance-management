@@ -138,7 +138,11 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
   const [isTodayWeekOff, setIsTodayWeekOff] = useState(false);
   const [monthlyWeekOffCount, setMonthlyWeekOffCount] = useState(0);
 
-  const fetchLeaveStats = async (employeeId?: string, userEmail?: string) => {
+  const fetchLeaveStats = async (
+    employeeId?: string,
+    userEmail?: string,
+    quotas?: { casualQuota?: number; sickQuota?: number; annualQuota?: number }
+  ) => {
     try {
       const leaves = await getLeaveRequests(employeeId);
       if (Array.isArray(leaves)) {
@@ -151,7 +155,7 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
 
         let casualUsed = 0;
         let sickUsed = 0;
-        let annualUsed = 2;
+        let annualUsed = 0;
         let weekOffCount = 0;
 
         const currentMonthStr = todayDateStr.substring(0, 7);
@@ -163,17 +167,22 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
           const sDate = String(l.startDate || l.date || '').split('T')[0];
           const eDate = String(l.endDate || l.startDate || l.date || '').split('T')[0];
 
-          if (type.includes('casual')) {
-            casualUsed += days;
-          } else if (type.includes('sick') || type.includes('medical')) {
-            sickUsed += days;
-          } else if (type.includes('week')) {
+          if (type.includes('week')) {
             if (sDate.startsWith(currentMonthStr)) {
               weekOffCount += days;
             }
             if (todayDateStr >= sDate && todayDateStr <= eDate) {
               offToday = true;
             }
+            return;
+          }
+
+          if (!sDate.startsWith(currentMonthStr)) return;
+
+          if (type.includes('casual')) {
+            casualUsed += days;
+          } else if (type.includes('sick') || type.includes('medical')) {
+            sickUsed += days;
           } else {
             annualUsed += days;
           }
@@ -182,19 +191,22 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
         setIsTodayWeekOff(offToday);
         setMonthlyWeekOffCount(weekOffCount);
 
-        const casualLeft = Math.max(0, 6 - casualUsed);
-        const sickLeft = Math.max(0, 6 - sickUsed);
-        const annualLeft = Math.max(0, 6 - annualUsed);
+        const cQuota = Number(quotas?.casualQuota ?? 6);
+        const sQuota = Number(quotas?.sickQuota ?? 6);
+        const aQuota = Number(quotas?.annualQuota ?? 6);
+        const casualLeft = Math.max(0, cQuota - casualUsed);
+        const sickLeft = Math.max(0, sQuota - sickUsed);
+        const annualLeft = Math.max(0, aQuota - annualUsed);
         const totalBalance = casualLeft + sickLeft + annualLeft;
 
         setLeaveStats({
-          casualQuota: 6,
+          casualQuota: cQuota,
           casualUsed,
           casualLeft,
-          sickQuota: 6,
+          sickQuota: sQuota,
           sickUsed,
           sickLeft,
-          annualQuota: 6,
+          annualQuota: aQuota,
           annualUsed,
           annualLeft,
           totalBalance
@@ -216,8 +228,19 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
           (e.email && e.email.toLowerCase() === parsed.email?.toLowerCase()) ||
           (e.name && e.name.toLowerCase() === parsed.name?.toLowerCase())
         );
-        if (match && match.faceImage) {
-          setUser({ ...parsed, faceImage: match.faceImage });
+        if (match) {
+          const updated = {
+            ...parsed,
+            ...match,
+            faceImage: match.faceImage || parsed.faceImage || '',
+          };
+          setUser(updated);
+          localStorage.setItem('user', JSON.stringify(updated));
+          fetchLeaveStats(match._id || match.id || parsed.id || parsed._id, match.email || parsed.email, {
+            casualQuota: match.casualLeaveBalance ?? 6,
+            sickQuota: match.sickLeaveBalance ?? 6,
+            annualQuota: match.paidLeaveBalance ?? 6,
+          });
         }
       }
     }).catch(() => {});
@@ -607,10 +630,10 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
         <DialogContent className="max-w-lg w-full p-6 rounded-2xl border border-border bg-card text-card-foreground shadow-2xl space-y-4">
           <DialogHeader className="p-0 space-y-1">
             <DialogTitle className="text-lg font-bold flex items-center gap-2 text-foreground">
-              <span>📊</span> Leave Balance Breakdown (2026)
+              <span>📊</span> Leave Balance Breakdown ({new Date().toLocaleString('default', { month: 'short', year: 'numeric' })})
             </DialogTitle>
             <DialogDescription className="text-muted-foreground text-xs">
-              Annual allotted quotas and remaining leave balance
+              Monthly allotted quotas and remaining leave balance
             </DialogDescription>
           </DialogHeader>
 

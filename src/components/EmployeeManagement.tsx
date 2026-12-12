@@ -104,7 +104,10 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
     employmentType: 'Full-Time',
     faceImage: '', // Face ID Photo
     workStartTime: '',
-    workEndTime: ''
+    workEndTime: '',
+    casualLeaveBalance: '6',
+    sickLeaveBalance: '6',
+    paidLeaveBalance: '6'
   });
 
   // Check if a face image is a real uploaded photo (not empty or placeholder)
@@ -360,7 +363,10 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
       employmentType: 'Full-Time',
       faceImage: '',
       workStartTime: '',
-      workEndTime: ''
+      workEndTime: '',
+      casualLeaveBalance: '6',
+      sickLeaveBalance: '6',
+      paidLeaveBalance: '6'
     });
     setIsCustomDepartment(false);
   };
@@ -397,7 +403,10 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
         emergencyContact: formData.emergencyContact || '',
         faceImage: formData.faceImage || '',
         workStartTime: formData.workStartTime || '',
-        workEndTime: formData.workEndTime || ''
+        workEndTime: formData.workEndTime || '',
+        casualLeaveBalance: formData.casualLeaveBalance !== '' ? Number(formData.casualLeaveBalance) : 6,
+        sickLeaveBalance: formData.sickLeaveBalance !== '' ? Number(formData.sickLeaveBalance) : 6,
+        paidLeaveBalance: formData.paidLeaveBalance !== '' ? Number(formData.paidLeaveBalance) : 6
       };
 
       await createEmployee(newEmployee);
@@ -448,7 +457,10 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
       employmentType: employee.employmentType || 'Full-Time',
       faceImage: employee.faceImage || '',
       workStartTime: employee.workStartTime || '',
-      workEndTime: employee.workEndTime || ''
+      workEndTime: employee.workEndTime || '',
+      casualLeaveBalance: String(employee.casualLeaveBalance ?? 6),
+      sickLeaveBalance: String(employee.sickLeaveBalance ?? 6),
+      paidLeaveBalance: String(employee.paidLeaveBalance ?? 6)
     });
 
     const isCustom = !defaultDepartments.includes(employee.department);
@@ -487,7 +499,10 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
         status: formData.status || 'Active',
         employmentType: formData.employmentType || 'Full-Time',
         workStartTime: formData.workStartTime || '',
-        workEndTime: formData.workEndTime || ''
+        workEndTime: formData.workEndTime || '',
+        casualLeaveBalance: formData.casualLeaveBalance !== '' ? Number(formData.casualLeaveBalance) : 6,
+        sickLeaveBalance: formData.sickLeaveBalance !== '' ? Number(formData.sickLeaveBalance) : 6,
+        paidLeaveBalance: formData.paidLeaveBalance !== '' ? Number(formData.paidLeaveBalance) : 6
       };
 
       await updateEmployee(empId, updatedData);
@@ -803,6 +818,26 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
                     <div className="space-y-1">
                       <Label htmlFor="workEndTime" className="text-xs">Work End Time</Label>
                       <Input id="workEndTime" type="time" value={formData.workEndTime} onChange={handleInputChange} />
+                    </div>
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl border border-border bg-muted/20 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-semibold">Leave Balance Quota (Days)</Label>
+                    <span className="text-[11px] text-muted-foreground">Default: 6 / 6 / 6</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="space-y-1">
+                      <Label htmlFor="casualLeaveBalance" className="text-xs">Casual (CL)</Label>
+                      <Input id="casualLeaveBalance" type="number" min="0" value={formData.casualLeaveBalance} onChange={handleInputChange} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="sickLeaveBalance" className="text-xs">Sick (SL)</Label>
+                      <Input id="sickLeaveBalance" type="number" min="0" value={formData.sickLeaveBalance} onChange={handleInputChange} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="paidLeaveBalance" className="text-xs">Paid (PL)</Label>
+                      <Input id="paidLeaveBalance" type="number" min="0" value={formData.paidLeaveBalance} onChange={handleInputChange} />
                     </div>
                   </div>
                 </div>
@@ -1316,6 +1351,27 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
                   <div className="space-y-1">
                     <Label htmlFor="workEndTime" className="text-xs">Work End Time</Label>
                     <Input id="workEndTime" type="time" value={formData.workEndTime} onChange={handleInputChange} />
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl border border-border bg-muted/20 space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-semibold">Leave Balance Quota (Days)</Label>
+                  <span className="text-[11px] text-muted-foreground">CL / SL / PL</span>
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="casualLeaveBalance" className="text-xs">Casual (CL)</Label>
+                    <Input id="casualLeaveBalance" type="number" min="0" value={formData.casualLeaveBalance} onChange={handleInputChange} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="sickLeaveBalance" className="text-xs">Sick (SL)</Label>
+                    <Input id="sickLeaveBalance" type="number" min="0" value={formData.sickLeaveBalance} onChange={handleInputChange} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="paidLeaveBalance" className="text-xs">Paid (PL)</Label>
+                    <Input id="paidLeaveBalance" type="number" min="0" value={formData.paidLeaveBalance} onChange={handleInputChange} />
                   </div>
                 </div>
               </div>

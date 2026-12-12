@@ -876,6 +876,24 @@ export const getEmployees = async () => {
   return data;
 };
 
+export const createEmployee = async (employeeData: any) => {
+  const headers = await getHeaders();
+  const response = await fetchWithFallback('/employees', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(employeeData),
+  });
+
+  const contentType = response.headers.get('content-type');
+  const data = contentType && contentType.includes('application/json') ? await response.json() : null;
+
+  if (!response.ok) {
+    throw new Error(data?.message || 'Could not create employee');
+  }
+
+  return data;
+};
+
 export const updateEmployee = async (id: string, employeeData: any) => {
   const headers = await getHeaders();
   const response = await fetchWithFallback(`/employees/${id}`, {

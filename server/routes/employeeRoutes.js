@@ -23,7 +23,7 @@ const getEmployees = asyncHandler(async (req, res) => {
 // @route   POST /api/employees
 // @access  Public
 const createEmployee = asyncHandler(async (req, res) => {
-    const { name, email, password, phone, department, position, role, employeeCode, salary, hireDate, address, emergencyContact, ctc, basicSalary, hra, otherAllowances, faceImage, faceEmbedding, employmentType, workStartTime, workEndTime } = req.body;
+    const { name, email, password, phone, department, position, role, employeeCode, salary, hireDate, address, emergencyContact, ctc, basicSalary, hra, otherAllowances, faceImage, faceEmbedding, employmentType, workStartTime, workEndTime, casualLeaveBalance, sickLeaveBalance, paidLeaveBalance } = req.body;
 
     const employeeExists = await Employee.findOne({ email });
 
@@ -67,7 +67,10 @@ const createEmployee = asyncHandler(async (req, res) => {
             faceEmbedding: resolvedEmbedding,
             employmentType: employmentType || 'Full-Time',
             workStartTime: workStartTime || '',
-            workEndTime: workEndTime || ''
+            workEndTime: workEndTime || '',
+            casualLeaveBalance: casualLeaveBalance !== undefined ? Number(casualLeaveBalance) : 6,
+            sickLeaveBalance: sickLeaveBalance !== undefined ? Number(sickLeaveBalance) : 6,
+            paidLeaveBalance: paidLeaveBalance !== undefined ? Number(paidLeaveBalance) : 6
         });
 
         res.status(201).json(employee);
@@ -136,6 +139,9 @@ const updateEmployee = asyncHandler(async (req, res) => {
         if (req.body.otherAllowances !== undefined) employee.otherAllowances = req.body.otherAllowances;
         if (req.body.workStartTime !== undefined) employee.workStartTime = req.body.workStartTime;
         if (req.body.workEndTime !== undefined) employee.workEndTime = req.body.workEndTime;
+        if (req.body.casualLeaveBalance !== undefined) employee.casualLeaveBalance = Number(req.body.casualLeaveBalance);
+        if (req.body.sickLeaveBalance !== undefined) employee.sickLeaveBalance = Number(req.body.sickLeaveBalance);
+        if (req.body.paidLeaveBalance !== undefined) employee.paidLeaveBalance = Number(req.body.paidLeaveBalance);
     }
 
     const updatedEmployee = await employee.save();
