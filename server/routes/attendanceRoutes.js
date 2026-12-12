@@ -106,10 +106,14 @@ const clockIn = asyncHandler(async (req, res) => {
     let attendanceStatus = 'Present';
     try {
         const [emp, settings] = await Promise.all([
-            Employee.findById(employeeId).select('workStartTime').lean(),
-            CompanySettings.findOne().select('workStartTime').lean(),
+            Employee.findById(employeeId).select('workStartTime companyName').lean(),
+            CompanySettings.findOne().select('workStartTime companies').lean(),
         ]);
-        const shiftStart = (emp?.workStartTime && emp.workStartTime.trim()) || settings?.workStartTime || '09:00';
+        const empCompany = String(emp?.companyName || '').trim().toLowerCase();
+        const matchedCompany = empCompany && Array.isArray(settings?.companies)
+            ? settings.companies.find((c) => String(c.companyName || '').trim().toLowerCase() === empCompany)
+            : null;
+        const shiftStart = (emp?.workStartTime && emp.workStartTime.trim()) || matchedCompany?.workStartTime || settings?.workStartTime || '09:00';
 
         const parseToMinutes = (str) => {
             if (!str || typeof str !== 'string') return null;

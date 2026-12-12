@@ -27,7 +27,7 @@ const getEmployees = asyncHandler(async (req, res) => {
 // @route   POST /api/employees
 // @access  Public
 const createEmployee = asyncHandler(async (req, res) => {
-    const { name, email, password, phone, department, position, role, employeeCode, companyName, salary, hireDate, address, emergencyContact, ctc, basicSalary, hra, otherAllowances, faceImage, faceEmbedding, employmentType, workStartTime, workEndTime, casualLeaveBalance, sickLeaveBalance, paidLeaveBalance } = req.body;
+    const { name, email, password, phone, department, position, role, employeeCode, companyName, assignedCompanies, salary, hireDate, address, emergencyContact, ctc, basicSalary, hra, otherAllowances, faceImage, faceEmbedding, employmentType, workStartTime, workEndTime, casualLeaveBalance, sickLeaveBalance, paidLeaveBalance } = req.body;
 
     const employeeExists = await Employee.findOne({ email });
 
@@ -60,6 +60,9 @@ const createEmployee = asyncHandler(async (req, res) => {
             role: role || 'employee',
             employeeCode: employeeCode || `WTN ${Math.floor(100 + Math.random() * 900)}`,
             companyName: (companyName && String(companyName).trim()) || req.user?.companyName || DEFAULT_COMPANY,
+            assignedCompanies: Array.isArray(assignedCompanies)
+                ? assignedCompanies.map((c) => String(c).trim()).filter(Boolean)
+                : [],
             salary: salary || 0,
             hireDate: parsedHireDate,
             address: address || '',
@@ -131,6 +134,9 @@ const updateEmployee = asyncHandler(async (req, res) => {
         if (req.body.employmentType !== undefined) employee.employmentType = req.body.employmentType;
         if (req.body.employeeCode !== undefined) employee.employeeCode = req.body.employeeCode;
         if (req.body.companyName !== undefined) employee.companyName = String(req.body.companyName).trim() || DEFAULT_COMPANY;
+        if (Array.isArray(req.body.assignedCompanies)) {
+            employee.assignedCompanies = req.body.assignedCompanies.map((c) => String(c).trim()).filter(Boolean);
+        }
         if (req.body.salary !== undefined) employee.salary = req.body.salary;
         if (req.body.status) employee.status = req.body.status;
         if (req.body.hireDate) {

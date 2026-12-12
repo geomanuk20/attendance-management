@@ -95,24 +95,67 @@ export function Settings({ userRole = 'admin', onLogout, currency = 'INR', onCur
   const [companyHolidays, setCompanyHolidays] = useState<any[]>(DEFAULT_COMPANY_HOLIDAYS);
   const [newHolidayName, setNewHolidayName] = useState('');
   const [newHolidayDate, setNewHolidayDate] = useState('');
+  const [companiesList, setCompaniesList] = useState<any[]>([]);
+  const [activeCompanyIndex, setActiveCompanyIndex] = useState(0);
   const [companySaving, setCompanySaving] = useState(false);
   const [activeSettingsTab, setActiveSettingsTab] = useState('general');
+
+  const buildUpdatedCompanies = () => {
+    const currentEntry = {
+      id: companiesList[activeCompanyIndex]?.id || String(activeCompanyIndex + 1),
+      companyName: companyName.trim() || 'Whiteswan TV News',
+      companyEmail,
+      companyPhone,
+      website,
+      address,
+      officeLatitude: Number(officeLatitude) || 10.0279421,
+      officeLongitude: Number(officeLongitude) || 76.3166192,
+      allowedRadiusMeters: Number(allowedRadiusMeters) || 100,
+      workStartTime: workStartTime || '09:00',
+      workEndTime: workEndTime || '17:00',
+    };
+    const next = companiesList.length > 0 ? [...companiesList] : [currentEntry];
+    next[activeCompanyIndex] = currentEntry;
+    return next;
+  };
+
+  const loadCompanyIntoForm = (comp: any) => {
+    setCompanyName(comp?.companyName || '');
+    setCompanyEmail(comp?.companyEmail || '');
+    setCompanyPhone(comp?.companyPhone || '');
+    setWebsite(comp?.website || '');
+    setAddress(comp?.address || '');
+    setOfficeLatitude(comp?.officeLatitude !== undefined ? String(comp.officeLatitude) : '10.0279421');
+    setOfficeLongitude(comp?.officeLongitude !== undefined ? String(comp.officeLongitude) : '76.3166192');
+    setAllowedRadiusMeters(comp?.allowedRadiusMeters !== undefined ? String(comp.allowedRadiusMeters) : '100');
+    setWorkStartTime(comp?.workStartTime || '09:00');
+    setWorkEndTime(comp?.workEndTime || '17:00');
+  };
 
   const handleGlobalSave = async () => {
     if (activeSettingsTab === 'company' || activeSettingsTab === 'general') {
       try {
         setCompanySaving(true);
+        const updatedCompanies = buildUpdatedCompanies();
+        setCompaniesList(updatedCompanies);
+        const primary = updatedCompanies[0];
         await saveCompanySettings({
-          companyName, companyEmail, companyPhone, website, address,
-          officeLatitude: Number(officeLatitude),
-          officeLongitude: Number(officeLongitude),
-          allowedRadiusMeters: Number(allowedRadiusMeters),
-          workStartTime, workEndTime,
+          companyName: primary.companyName,
+          companyEmail: primary.companyEmail,
+          companyPhone: primary.companyPhone,
+          website: primary.website,
+          address: primary.address,
+          officeLatitude: primary.officeLatitude,
+          officeLongitude: primary.officeLongitude,
+          allowedRadiusMeters: primary.allowedRadiusMeters,
+          workStartTime: primary.workStartTime,
+          workEndTime: primary.workEndTime,
           annualVacationDays: Number(annualVacationDays),
           sickLeaveDays: Number(sickLeaveDays),
           personalDays: Number(personalDays),
           timezone,
           holidays: companyHolidays,
+          companies: updatedCompanies,
         });
         toast.success('Settings saved successfully');
       } catch (err: any) {
@@ -167,6 +210,27 @@ export function Settings({ userRole = 'admin', onLogout, currency = 'INR', onCur
           }
           if (Array.isArray(data.holidays) && data.holidays.length > 0) {
             setCompanyHolidays(data.holidays);
+          }
+          if (Array.isArray(data.companies) && data.companies.length > 0) {
+            setCompaniesList(data.companies);
+            setActiveCompanyIndex(0);
+            loadCompanyIntoForm(data.companies[0]);
+          } else {
+            const initialComp = {
+              id: 'primary',
+              companyName: data.companyName || 'Whiteswan TV News',
+              companyEmail: data.companyEmail || '',
+              companyPhone: data.companyPhone || '',
+              website: data.website || '',
+              address: data.address || '1/3, Malamel Center, Club Junction, Edappally.P.O, Ernakulam, Kerala- 682024',
+              officeLatitude: data.officeLatitude !== undefined ? Number(data.officeLatitude) : 10.0279421,
+              officeLongitude: data.officeLongitude !== undefined ? Number(data.officeLongitude) : 76.3166192,
+              allowedRadiusMeters: data.allowedRadiusMeters !== undefined ? Number(data.allowedRadiusMeters) : 100,
+              workStartTime: data.workStartTime || '09:00',
+              workEndTime: data.workEndTime || '17:00',
+            };
+            setCompaniesList([initialComp]);
+            setActiveCompanyIndex(0);
           }
           if (data.quickFaceScanLoginEnabled !== undefined) {
             setQuickFaceScanLogin(Boolean(data.quickFaceScanLoginEnabled));
@@ -728,6 +792,90 @@ export function Settings({ userRole = 'admin', onLogout, currency = 'INR', onCur
             {/* Company Settings */}
             <TabsContent value="company" className="space-y-6">
               <Card className="p-6">
+                {/* Multi-Company Switcher */}
+                <div className="mb-6 pb-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-semibold text-base flex items-center gap-2">
+                      <Globe className="h-5 w-5 text-indigo-600" />
+                      Companies ({companiesList.length || 1})
+                    </h3>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Add and configure multiple companies, each with its own office geofence and shift hours.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="cursor-pointer"
+                    onClick={() => {
+                      const updated = buildUpdatedCompanies();
+                      const newComp = {
+                        id: String(Date.now()),
+                        companyName: `Company ${updated.length + 1}`,
+                        companyEmail: '',
+                        companyPhone: '',
+                        website: '',
+                        address: '',
+                        officeLatitude: 10.0279421,
+                        officeLongitude: 76.3166192,
+                        allowedRadiusMeters: 100,
+                        workStartTime: '09:00',
+                        workEndTime: '17:00',
+                      };
+                      const nextList = [...updated, newComp];
+                      setCompaniesList(nextList);
+                      setActiveCompanyIndex(nextList.length - 1);
+                      loadCompanyIntoForm(newComp);
+                    }}
+                  >
+                    + Add New Company
+                  </Button>
+                </div>
+
+                {companiesList.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mb-6">
+                    {companiesList.map((comp, idx) => {
+                      const isActive = idx === activeCompanyIndex;
+                      return (
+                        <div key={comp.id || idx} className="flex items-center">
+                          <Button
+                            type="button"
+                            variant={isActive ? 'default' : 'outline'}
+                            size="sm"
+                            className="cursor-pointer"
+                            onClick={() => {
+                              const updated = buildUpdatedCompanies();
+                              setCompaniesList(updated);
+                              setActiveCompanyIndex(idx);
+                              loadCompanyIntoForm(updated[idx]);
+                            }}
+                          >
+                            {idx === activeCompanyIndex ? (companyName || comp.companyName || `Company ${idx + 1}`) : (comp.companyName || `Company ${idx + 1}`)}
+                          </Button>
+                          {companiesList.length > 1 && idx > 0 && isActive && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="ml-1 text-rose-500 hover:text-rose-600 px-2 cursor-pointer"
+                              onClick={() => {
+                                const remaining = companiesList.filter((_, i) => i !== idx);
+                                setCompaniesList(remaining);
+                                setActiveCompanyIndex(0);
+                                loadCompanyIntoForm(remaining[0]);
+                              }}
+                              title="Remove company"
+                            >
+                              ✕
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
                 <h3 className="mb-4 flex items-center gap-2">
                   <Globe className="h-5 w-5" />
                   Company Information
@@ -1029,16 +1177,25 @@ export function Settings({ userRole = 'admin', onLogout, currency = 'INR', onCur
                       onClick={async () => {
                         try {
                           setCompanySaving(true);
+                          const updatedCompanies = buildUpdatedCompanies();
+                          setCompaniesList(updatedCompanies);
+                          const primary = updatedCompanies[0];
                           await saveCompanySettings({
-                            companyName, companyEmail, companyPhone, website, address,
-                            officeLatitude: Number(officeLatitude),
-                            officeLongitude: Number(officeLongitude),
-                            allowedRadiusMeters: Number(allowedRadiusMeters),
-                            workStartTime, workEndTime,
+                            companyName: primary.companyName,
+                            companyEmail: primary.companyEmail,
+                            companyPhone: primary.companyPhone,
+                            website: primary.website,
+                            address: primary.address,
+                            officeLatitude: primary.officeLatitude,
+                            officeLongitude: primary.officeLongitude,
+                            allowedRadiusMeters: primary.allowedRadiusMeters,
+                            workStartTime: primary.workStartTime,
+                            workEndTime: primary.workEndTime,
                             annualVacationDays: Number(annualVacationDays),
                             sickLeaveDays: Number(sickLeaveDays),
                             personalDays: Number(personalDays),
                             holidays: companyHolidays,
+                            companies: updatedCompanies,
                           });
                           toast.success('Company settings saved successfully');
                         } catch (err: any) {

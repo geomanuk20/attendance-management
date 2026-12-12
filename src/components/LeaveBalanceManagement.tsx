@@ -44,9 +44,23 @@ export function LeaveBalanceManagement() {
         getEmployees(),
         getLeaveRequests().catch(() => []),
       ]);
-      const nonSuperAdminEmps = (Array.isArray(emps) ? emps : []).filter(
+      let nonSuperAdminEmps = (Array.isArray(emps) ? emps : []).filter(
         (e: EmployeeLeaveRow) => (e.role || '').toLowerCase() !== 'superadmin'
       );
+      try {
+        const storedUser = localStorage.getItem('user');
+        if (storedUser) {
+          const parsedUser = JSON.parse(storedUser);
+          if (parsedUser?.role === 'hr' || parsedUser?.role === 'admin') {
+            const allowed = Array.isArray(parsedUser.assignedCompanies) && parsedUser.assignedCompanies.length > 0
+              ? parsedUser.assignedCompanies.map((c: string) => String(c).trim().toLowerCase()).filter(Boolean)
+              : [String(parsedUser.companyName || 'Whiteswan TV News').trim().toLowerCase()];
+            nonSuperAdminEmps = nonSuperAdminEmps.filter((e: any) =>
+              allowed.includes(String(e.companyName || 'Whiteswan TV News').trim().toLowerCase())
+            );
+          }
+        }
+      } catch {}
       setEmployees(nonSuperAdminEmps);
       setLeaveRequests(Array.isArray(leaves) ? leaves : []);
     } catch (err: any) {

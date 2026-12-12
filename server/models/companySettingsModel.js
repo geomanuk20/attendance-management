@@ -30,6 +30,24 @@ const companySettingsSchema = mongoose.Schema({
         ],
         default: [],
     },
+    companies: {
+        type: [
+            {
+                id: { type: String },
+                companyName: { type: String },
+                companyEmail: { type: String, default: '' },
+                companyPhone: { type: String, default: '' },
+                website: { type: String, default: '' },
+                address: { type: String, default: '' },
+                officeLatitude: { type: Number, default: 10.0279421 },
+                officeLongitude: { type: Number, default: 76.3166192 },
+                allowedRadiusMeters: { type: Number, default: 100 },
+                workStartTime: { type: String, default: '09:00' },
+                workEndTime: { type: String, default: '17:00' },
+            }
+        ],
+        default: [],
+    },
 }, {
     timestamps: true,
 });

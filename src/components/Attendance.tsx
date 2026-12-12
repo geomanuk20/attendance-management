@@ -350,11 +350,21 @@ export function Attendance({ userRole = 'admin' }: AttendanceProps) {
   useEffect(() => {
     getCompanySettings().then(data => {
       if (data) {
+        let target = data;
+        try {
+          const storedUser = localStorage.getItem('user');
+          const parsedUser = storedUser ? JSON.parse(storedUser) : null;
+          const userCompany = String(parsedUser?.companyName || '').trim().toLowerCase();
+          if (userCompany && Array.isArray(data.companies) && data.companies.length > 0) {
+            const matched = data.companies.find((c: any) => String(c.companyName || '').trim().toLowerCase() === userCompany);
+            if (matched) target = matched;
+          }
+        } catch {}
         setCompanyLocation({
-          officeLatitude: Number(data.officeLatitude) || 10.0279421,
-          officeLongitude: Number(data.officeLongitude) || 76.3166192,
-          allowedRadiusMeters: Number(data.allowedRadiusMeters) || 100,
-          companyName: data.companyName || 'Whiteswan TV Office'
+          officeLatitude: Number(target.officeLatitude) || 10.0279421,
+          officeLongitude: Number(target.officeLongitude) || 76.3166192,
+          allowedRadiusMeters: Number(target.allowedRadiusMeters) || 100,
+          companyName: target.companyName || 'Whiteswan TV Office'
         });
       }
     }).catch(() => {});

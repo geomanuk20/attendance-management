@@ -1397,6 +1397,7 @@ function AppContent() {
   const [calendarDate, setCalendarDate] = useState(new Date());
   const [holidayModalVisible, setHolidayModalVisible] = useState(false);
   const [companyHolidays, setCompanyHolidays] = useState<any[] | null>(null);
+  const [companyProfiles, setCompanyProfiles] = useState<any[]>([]);
   const [leaveBalanceModalVisible, setLeaveBalanceModalVisible] = useState(false);
   const [notificationModalVisible, setNotificationModalVisible] = useState(false);
   const [notificationsRead, setNotificationsRead] = useState(false);
@@ -1408,6 +1409,8 @@ function AppContent() {
   const [empSickLeave, setEmpSickLeave] = useState('6');
   const [empPaidLeave, setEmpPaidLeave] = useState('6');
   const [savingLeaveBalance, setSavingLeaveBalance] = useState(false);
+  const [empAssignedCompanies, setEmpAssignedCompanies] = useState<string[]>([]);
+  const [savingCompanyAccess, setSavingCompanyAccess] = useState(false);
   const [addEmpModalVisible, setAddEmpModalVisible] = useState(false);
   const [newEmpName, setNewEmpName] = useState('');
   const [newEmpEmail, setNewEmpEmail] = useState('');
@@ -1657,6 +1660,12 @@ function AppContent() {
             const isEnabled = Boolean(data.quickFaceScanLoginEnabled);
             setQuickFaceScanLoginEnabled(isEnabled);
             await AsyncStorage.setItem('quickFaceScanLoginEnabled', isEnabled ? 'true' : 'false');
+          }
+          if (data && Array.isArray(data.companies) && data.companies.length > 0) {
+            setCompanyProfiles(data.companies);
+            AsyncStorage.setItem('cachedCompanyProfiles', JSON.stringify(data.companies)).catch(() => { });
+          } else if (data && data.companyName) {
+            setCompanyProfiles([data]);
           }
           if (data && Array.isArray(data.holidays) && data.holidays.length > 0) {
             const active = data.holidays
@@ -1971,9 +1980,11 @@ function AppContent() {
   const matchesCompanyScope = (empObj: any, currentUser: any) => {
     if (!currentUser || currentUser.role === 'superadmin') return true;
     if (currentUser.role !== 'hr' && currentUser.role !== 'admin') return true;
-    const myCompany = String(currentUser.companyName || 'Whiteswan TV News').trim().toLowerCase();
+    const allowed = Array.isArray(currentUser.assignedCompanies) && currentUser.assignedCompanies.length > 0
+      ? currentUser.assignedCompanies.map((c: string) => String(c).trim().toLowerCase()).filter(Boolean)
+      : [String(currentUser.companyName || 'Whiteswan TV News').trim().toLowerCase()];
     const targetCompany = String(empObj?.companyName || 'Whiteswan TV News').trim().toLowerCase();
-    return targetCompany === myCompany;
+    return allowed.includes(targetCompany);
   };
 
   const fetchEmployeeData = async () => {
@@ -2274,10 +2285,20 @@ function AppContent() {
     }
   };
 
-  // Whiteswan TV LLP Office Geofence Coordinates
-  const OFFICE_LAT = 10.0279421;
-  const OFFICE_LNG = 76.3166192;
-  const ALLOWED_RADIUS_KM = 0.1; // 100 Meters Radius
+  // Dynamic Company Geofence Coordinates (scoped to employee's assigned company)
+  const matchedCompanyProfile = (() => {
+    const uComp = String(user?.companyName || '').trim().toLowerCase();
+    if (uComp && companyProfiles.length > 0) {
+      const found = companyProfiles.find((c: any) => String(c.companyName || '').trim().toLowerCase() === uComp);
+      if (found) return found;
+    }
+    return companyProfiles[0] || null;
+  })();
+  const OFFICE_NAME = matchedCompanyProfile?.companyName || user?.companyName || 'Whiteswan TV LLP';
+  const OFFICE_LAT = Number(matchedCompanyProfile?.officeLatitude) || 10.0279421;
+  const OFFICE_LNG = Number(matchedCompanyProfile?.officeLongitude) || 76.3166192;
+  const ALLOWED_RADIUS_METERS = Number(matchedCompanyProfile?.allowedRadiusMeters) || 100;
+  const ALLOWED_RADIUS_KM = ALLOWED_RADIUS_METERS / 1000;
 
   const getDistanceKm = (lat1: number, lon1: number, lat2: number, lon2: number) => {
     const R = 6371;
@@ -2367,13 +2388,13 @@ function AppContent() {
     if (dist > ALLOWED_RADIUS_KM) {
       setLocationStatus({
         verified: false,
-        statusText: `Outside Zone (${distDisplay} away • 100m Limit)`,
+        statusText: `Outside Zone (${distDisplay} away • ${ALLOWED_RADIUS_METERS}m Limit)`,
       });
 
       if (!silent) {
         Alert.alert(
-          '📍 Geofence Restricted (100m Limit)',
-          `Clock In / Clock Out is ONLY allowed within 100m of Whiteswan TV LLP.\n\nOffice: ${OFFICE_LAT.toFixed(4)}° N, ${OFFICE_LNG.toFixed(4)}° E\nYour GPS: ${distDisplay} away\n\nYou must be inside the 100m office zone to clock in or clock out.`,
+          `📍 Geofence Restricted (${ALLOWED_RADIUS_METERS}m Limit)`,
+          `Clock In / Clock Out is ONLY allowed within ${ALLOWED_RADIUS_METERS}m of ${OFFICE_NAME}.\n\nOffice: ${OFFICE_LAT.toFixed(4)}° N, ${OFFICE_LNG.toFixed(4)}° E\nYour GPS: ${distDisplay} away\n\nYou must be inside the ${ALLOWED_RADIUS_METERS}m office zone to clock in or clock out.`,
           [
             { text: 'OK', style: 'cancel' },
             { text: 'Open Settings', onPress: () => Linking.openSettings() },
@@ -5187,6 +5208,7 @@ function AppContent() {
                       setEmpCasualLeave(String(emp.casualLeaveBalance ?? 6));
                       setEmpSickLeave(String(emp.sickLeaveBalance ?? 6));
                       setEmpPaidLeave(String(emp.paidLeaveBalance ?? 6));
+                      setEmpAssignedCompanies(Array.isArray(emp.assignedCompanies) ? emp.assignedCompanies : []);
                       setEmpAttendanceModalVisible(true);
                     }}
                     style={[styles.listRow, { borderBottomColor: theme.border, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
@@ -5202,6 +5224,11 @@ function AppContent() {
                       <Text style={[styles.itemDate, { color: '#6366f1', fontWeight: '600', marginTop: 2 }]}>
                         🌴 Leave: CL {emp.casualLeaveBalance ?? 6} • SL {emp.sickLeaveBalance ?? 6} • PL {emp.paidLeaveBalance ?? 6}
                       </Text>
+                      {(emp.role === 'hr' || emp.role === 'admin') && Array.isArray(emp.assignedCompanies) && emp.assignedCompanies.length > 0 && (
+                        <Text style={[styles.itemDate, { color: '#10b981', fontWeight: '600', marginTop: 1 }]}>
+                          🔑 Access: {emp.assignedCompanies.join(', ')}
+                        </Text>
+                      )}
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                       <Text style={styles.roleTag}>{emp.role}</Text>
@@ -6896,6 +6923,70 @@ function AppContent() {
                     </TouchableOpacity>
                   </View>
                 </View>
+
+                {/* HR / Admin Company Access Assignment */}
+                {(selectedEmp.role === 'hr' || selectedEmp.role === 'admin') && (
+                  <View style={{ backgroundColor: theme.inputBg, borderColor: theme.border, borderWidth: 1, borderRadius: 10, padding: 10, marginBottom: 12 }}>
+                    <Text style={[styles.label, { color: theme.text, marginBottom: 6, fontSize: 12 }]}>
+                      🏢 Assign Company Access ({selectedEmp.role.toUpperCase()})
+                    </Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                      {Array.from(new Set(['Whiteswan TV News', ...companyProfiles.map((c: any) => c.companyName).filter(Boolean), ...employees.map((e: any) => e.companyName).filter(Boolean)])).map((comp: string) => {
+                        const isSelected = empAssignedCompanies.includes(comp);
+                        return (
+                          <TouchableOpacity
+                            key={comp}
+                            activeOpacity={0.75}
+                            onPress={() => {
+                              setEmpAssignedCompanies((prev) =>
+                                isSelected ? prev.filter((c) => c !== comp) : [...prev, comp]
+                              );
+                            }}
+                            style={{
+                              paddingHorizontal: 10,
+                              paddingVertical: 6,
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              borderColor: isSelected ? '#6366f1' : theme.border,
+                              backgroundColor: isSelected ? (isDarkMode ? 'rgba(99,102,241,0.22)' : '#eef2ff') : theme.cardBg,
+                            }}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: isSelected ? '#6366f1' : theme.textSub }}>
+                              {isSelected ? '✓ ' : ''}{comp}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                    <TouchableOpacity
+                      disabled={savingCompanyAccess}
+                      onPress={async () => {
+                        const targetId = selectedEmp._id || selectedEmp.id;
+                        if (!targetId) return;
+                        setSavingCompanyAccess(true);
+                        try {
+                          await updateEmployee(targetId, { assignedCompanies: empAssignedCompanies });
+                          setSelectedEmp({ ...selectedEmp, assignedCompanies: empAssignedCompanies });
+                          setEmployees((prev: any[]) =>
+                            prev.map((e: any) =>
+                              (e._id || e.id) === targetId ? { ...e, assignedCompanies: empAssignedCompanies } : e
+                            )
+                          );
+                          Alert.alert('✅ Saved', `Company access updated for ${selectedEmp.name}`);
+                        } catch (err: any) {
+                          Alert.alert('Error', err?.message || 'Failed to update company access');
+                        } finally {
+                          setSavingCompanyAccess(false);
+                        }
+                      }}
+                      style={{ backgroundColor: '#4f46e5', height: 34, borderRadius: 8, justifyContent: 'center', alignItems: 'center' }}
+                    >
+                      <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 12 }}>
+                        {savingCompanyAccess ? 'Saving...' : 'Save Company Access'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
 
                 <Text style={[styles.label, { color: theme.text, marginBottom: 8 }]}>
                   Attendance Logs - {new Date().toLocaleString('default', { month: 'long', year: 'numeric' })}

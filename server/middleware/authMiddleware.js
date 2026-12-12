@@ -95,15 +95,19 @@ const attachUserIfPresent = asyncHandler(async (req, res, next) => {
 const getCompanyScope = (user) => {
     if (!user || user.role === 'superadmin') return null;
     if (user.role === 'hr' || user.role === 'admin') {
-        return String(user.companyName || DEFAULT_COMPANY).trim().toLowerCase();
+        if (Array.isArray(user.assignedCompanies) && user.assignedCompanies.length > 0) {
+            const list = user.assignedCompanies.map((c) => String(c).trim().toLowerCase()).filter(Boolean);
+            if (list.length > 0) return list;
+        }
+        return [String(user.companyName || DEFAULT_COMPANY).trim().toLowerCase()];
     }
     return null;
 };
 
 const matchesCompanyScope = (empOrObj, scope) => {
-    if (!scope) return true;
+    if (!scope || (Array.isArray(scope) && scope.length === 0)) return true;
     const company = String(empOrObj?.companyName || DEFAULT_COMPANY).trim().toLowerCase();
-    return company === scope;
+    return Array.isArray(scope) ? scope.includes(company) : company === scope;
 };
 
 export { protect, admin, superAdmin, attachUserIfPresent, getCompanyScope, matchesCompanyScope, DEFAULT_COMPANY };

@@ -31,7 +31,7 @@ import {
   Upload,
   ShieldCheck
 } from 'lucide-react';
-import { getEmployees, createEmployee, updateEmployee, deleteEmployee, getAttendance, getLeaveRequests } from '../services/api';
+import { getEmployees, createEmployee, updateEmployee, deleteEmployee, getAttendance, getLeaveRequests, getCompanySettings } from '../services/api';
 import { FaceCameraEnrollModal } from './FaceCameraEnrollModal';
 import { ModernSpinner } from './ui/ModernSpinner';
 
@@ -43,6 +43,7 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
   const [employees, setEmployees] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [configuredCompanies, setConfiguredCompanies] = useState<string[]>(['Whiteswan TV News']);
   const [selectedDepartment, setSelectedDepartment] = useState('all');
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [selectedEmployee, setSelectedEmployee] = useState<any>(null);
@@ -93,6 +94,7 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
     role: 'employee', // Added role field
     employeeCode: '', // Employee ID
     companyName: '', // Company Name
+    assignedCompanies: [] as string[], // HR / Admin Company Access
     salary: '', // Monthly Gross
     ctc: '', // Annual CTC
     basicSalary: '', // Annual Basic
@@ -156,8 +158,12 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
         if (storedUser) {
           const parsedUser = JSON.parse(storedUser);
           if (parsedUser?.role === 'hr' || parsedUser?.role === 'admin') {
-            const myCompany = String(parsedUser.companyName || 'Whiteswan TV News').trim().toLowerCase();
-            scopedData = mappedData.filter((e: any) => String(e.companyName || 'Whiteswan TV News').trim().toLowerCase() === myCompany);
+            const allowed = Array.isArray(parsedUser.assignedCompanies) && parsedUser.assignedCompanies.length > 0
+              ? parsedUser.assignedCompanies.map((c: string) => String(c).trim().toLowerCase()).filter(Boolean)
+              : [String(parsedUser.companyName || 'Whiteswan TV News').trim().toLowerCase()];
+            scopedData = mappedData.filter((e: any) =>
+              allowed.includes(String(e.companyName || 'Whiteswan TV News').trim().toLowerCase())
+            );
           }
         }
       } catch {}
@@ -207,6 +213,14 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
   useEffect(() => {
     fetchEmployees();
     fetchTodayAttendance();
+    getCompanySettings().then((data: any) => {
+      if (data) {
+        const list = Array.isArray(data.companies) && data.companies.length > 0
+          ? data.companies.map((c: any) => String(c.companyName || '').trim()).filter(Boolean)
+          : [data.companyName || 'Whiteswan TV News'];
+        if (list.length > 0) setConfiguredCompanies(Array.from(new Set(list)));
+      }
+    }).catch(() => {});
   }, []);
 
   const formatNumStr = (num: number) => {
@@ -365,6 +379,7 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
       role: 'employee',
       employeeCode: '',
       companyName: '',
+      assignedCompanies: [],
       salary: '',
       ctc: '',
       basicSalary: '',
@@ -406,6 +421,7 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
         role: formData.role || 'employee',
         employeeCode: formData.employeeCode || `WTN ${Math.floor(100 + Math.random() * 900)}`,
         companyName: formData.companyName.trim() || 'Whiteswan TV News',
+        assignedCompanies: formData.assignedCompanies || [],
         salary: Number(formData.salary) || 0,
         ctc: Number(formData.ctc) || 0,
         basicSalary: Number(formData.basicSalary) || 0,
@@ -461,6 +477,7 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
       role: employee.role || 'employee',
       employeeCode: employee.employeeCode || (employee._id ? `EMP-${employee._id.substring(0, 6).toUpperCase()}` : 'EMP-101'),
       companyName: employee.companyName || 'Whiteswan TV News',
+      assignedCompanies: Array.isArray(employee.assignedCompanies) ? employee.assignedCompanies : [],
       salary: salaryVal,
       ctc: ctcStr,
       basicSalary: basicVal,
@@ -505,6 +522,7 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
         faceImage: formData.faceImage !== undefined ? formData.faceImage : (selectedEmployee.faceImage || ''),
         employeeCode: formData.employeeCode || selectedEmployee.employeeCode || `EMP-${String(empId).substring(0, 6).toUpperCase()}`,
         companyName: formData.companyName.trim() || selectedEmployee.companyName || 'Whiteswan TV News',
+        assignedCompanies: formData.assignedCompanies || [],
         salary: Number(formData.salary) || 0,
         ctc: Number(formData.ctc) || 0,
         basicSalary: Number(formData.basicSalary) || 0,
@@ -835,6 +853,42 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
                     />
                   </div>
                 </div>
+                {(formData.role === 'hr' || formData.role === 'admin') && (
+                  <div className="p-3 rounded-xl border border-indigo-200/70 bg-indigo-50/30 dark:bg-indigo-950/20 space-y-2">
+                    <Label className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                      HR / Admin Company Access (Select companies they can view & manage)
+                    </Label>
+                    <div className="flex flex-wrap gap-2">
+                      {Array.from(new Set([...configuredCompanies, ...employees.map((e: any) => e.companyName).filter(Boolean), formData.companyName.trim()].filter(Boolean))).map((comp) => {
+                        const checked = (formData.assignedCompanies || []).includes(comp);
+                        return (
+                          <label
+                            key={comp}
+                            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer ${
+                              checked ? 'border-indigo-500 bg-indigo-500/10 font-semibold text-indigo-700 dark:text-indigo-300' : 'border-border bg-background'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => {
+                                setFormData((prev) => {
+                                  const cur = prev.assignedCompanies || [];
+                                  return {
+                                    ...prev,
+                                    assignedCompanies: checked ? cur.filter((c) => c !== comp) : [...cur, comp],
+                                  };
+                                });
+                              }}
+                              className="h-3.5 w-3.5 accent-indigo-600"
+                            />
+                            <span>{comp}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 <div className="p-3 rounded-xl border border-border bg-muted/20 space-y-2">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs font-semibold">Individual Shift Timing (Optional)</Label>
@@ -1167,6 +1221,12 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
                           <Mail className="h-3 w-3" />
                           {employee.email}
                         </p>
+                        <p className="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium mt-0.5">
+                          🏢 {employee.companyName || 'Whiteswan TV News'}
+                          {(employee.role === 'hr' || employee.role === 'admin') && Array.isArray(employee.assignedCompanies) && employee.assignedCompanies.length > 0
+                            ? ` • Access: ${employee.assignedCompanies.join(', ')}`
+                            : ''}
+                        </p>
                       </div>
                     </div>
                   </TableCell>
@@ -1380,6 +1440,42 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
                   />
                 </div>
               </div>
+              {(formData.role === 'hr' || formData.role === 'admin') && (
+                <div className="p-3 rounded-xl border border-indigo-200/70 bg-indigo-50/30 dark:bg-indigo-950/20 space-y-2">
+                  <Label className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                    HR / Admin Company Access (Select companies they can view & manage)
+                  </Label>
+                  <div className="flex flex-wrap gap-2">
+                    {Array.from(new Set([...configuredCompanies, ...employees.map((e: any) => e.companyName).filter(Boolean), formData.companyName.trim()].filter(Boolean))).map((comp) => {
+                      const checked = (formData.assignedCompanies || []).includes(comp);
+                      return (
+                        <label
+                          key={comp}
+                          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer ${
+                            checked ? 'border-indigo-500 bg-indigo-500/10 font-semibold text-indigo-700 dark:text-indigo-300' : 'border-border bg-background'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => {
+                              setFormData((prev) => {
+                                const cur = prev.assignedCompanies || [];
+                                return {
+                                  ...prev,
+                                  assignedCompanies: checked ? cur.filter((c) => c !== comp) : [...cur, comp],
+                                };
+                              });
+                            }}
+                            className="h-3.5 w-3.5 accent-indigo-600"
+                          />
+                          <span>{comp}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div className="p-3 rounded-xl border border-border bg-muted/20 space-y-2">
                 <div className="flex items-center justify-between">
