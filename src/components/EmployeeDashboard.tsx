@@ -4,7 +4,8 @@ import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Progress } from './ui/progress';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Tooltip } from 'recharts';
-import { Clock, Calendar, AlertCircle, LogIn, LogOut, Loader2, ShieldCheck, MapPin } from 'lucide-react';
+import { Clock, Calendar, AlertCircle, LogIn, LogOut, ShieldCheck, MapPin } from 'lucide-react';
+import { MorphingInfinity } from './ui/morphing-infinity';
 import { getAttendance, clockIn, clockOut, getEmployees, getLeaveRequests, getCompanySettings } from '../services/api';
 import { getCurrentLocation, getDistanceMeters } from '../services/geolocation';
 import { toast } from 'sonner';
@@ -51,6 +52,7 @@ interface EmployeeDashboardProps {
 
 export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDashboardProps) {
   const [loading, setLoading] = useState(true);
+  const [isLiveSyncing, setIsLiveSyncing] = useState(false);
   const [status, setStatus] = useState<'Checked In' | 'Checked Out' | 'Completed'>('Checked Out');
   const [todayRecord, setTodayRecord] = useState<any>(null);
   const [user, setUser] = useState<any>(null);
@@ -261,6 +263,25 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
       const empId = parsedUser.id || parsedUser._id;
       fetchTodayAttendance(empId);
       fetchLeaveStats(empId, parsedUser.email);
+
+      const syncLive = async () => {
+        setIsLiveSyncing(true);
+        try {
+          await Promise.allSettled([
+            fetchTodayAttendance(empId),
+            fetchLeaveStats(empId, parsedUser.email),
+          ]);
+        } finally {
+          setIsLiveSyncing(false);
+        }
+      };
+
+      const pollInterval = setInterval(syncLive, 10000);
+      window.addEventListener('focus', syncLive);
+      return () => {
+        clearInterval(pollInterval);
+        window.removeEventListener('focus', syncLive);
+      };
     } else {
       setLoading(false);
     }
@@ -466,7 +487,7 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
   if (loading && !user) { // Only show full loader if user not loaded yet
     return (
       <div className="flex h-full items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <MorphingInfinity className="h-9 w-9 text-primary" />
       </div>
     );
   }
@@ -487,7 +508,7 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
               style={{ backgroundColor: '#0D2B52', color: '#ffffff' }}
               className="gap-2 bg-[#0D2B52] hover:bg-[#081d38] text-white font-bold px-5 py-2.5 rounded-full shadow-md transition-all active:scale-95 cursor-pointer shrink-0"
             >
-              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4 text-white" />}
+              {loading ? <MorphingInfinity className="h-5 w-5" /> : <ShieldCheck className="h-4 w-4 text-white" />}
               <span className="font-bold text-white text-sm">Face Scan Clock In</span>
             </Button>
           )}
@@ -498,7 +519,7 @@ export function EmployeeDashboard({ currency = 'USD', onNavigate }: EmployeeDash
               style={{ backgroundColor: '#dc2626', color: '#ffffff' }}
               className="gap-2 bg-rose-600 hover:bg-rose-700 text-white font-bold px-5 py-2.5 rounded-full shadow-md transition-all active:scale-95 cursor-pointer shrink-0"
             >
-              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4 text-white" />}
+              {loading ? <MorphingInfinity className="h-5 w-5" /> : <ShieldCheck className="h-4 w-4 text-white" />}
               <span className="font-bold text-white text-sm">Face Scan Clock Out</span>
             </Button>
           )}

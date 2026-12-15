@@ -134,15 +134,30 @@ export default function App() {
 
   useEffect(() => {
     if (!currentUser || !['admin', 'superadmin', 'hr'].includes(currentUser.role)) return;
-    getCompanySettings().then((data: any) => {
-      let comps: string[] = [];
-      if (data && Array.isArray(data.companies) && data.companies.length > 0) {
-        comps = data.companies.map((c: any) => String(c.companyName || '').trim()).filter(Boolean);
-      } else if (data?.companyName) {
-        comps = [String(data.companyName).trim()];
-      } else {
-        comps = ['Whiteswan TV News'];
-      }
+    Promise.all([
+      getCompanySettings().catch(() => null),
+      getEmployees().catch(() => []),
+    ]).then(([data, emps]: [any, any[]]) => {
+      const fromSettings = data && Array.isArray(data.companies) && data.companies.length > 0
+        ? data.companies.map((c: any) => String(c.companyName || '').trim()).filter(Boolean)
+        : (data?.companyName ? [String(data.companyName).trim()] : []);
+      const fromEmps = Array.isArray(emps)
+        ? emps.map((e: any) => String(e.companyName || '').trim()).filter(Boolean)
+        : [];
+      const companyMap = new Map<string, string>();
+      const addUnique = (name: string) => {
+        const clean = String(name || '').trim();
+        if (!clean) return;
+        const key = clean.toLowerCase();
+        if (!companyMap.has(key)) {
+          companyMap.set(key, clean);
+        }
+      };
+      fromSettings.forEach(addUnique);
+      fromEmps.forEach(addUnique);
+      if (companyMap.size === 0) addUnique('Whiteswan TV News');
+      let comps = Array.from(companyMap.values());
+
       if (currentUser.role === 'hr' || currentUser.role === 'admin') {
         const assigned = Array.isArray((currentUser as any).assignedCompanies) && (currentUser as any).assignedCompanies.length > 0
           ? (currentUser as any).assignedCompanies
@@ -153,9 +168,9 @@ export default function App() {
           handleCompanyChange(comps[0]);
         }
       }
-      setAvailableCompanies(Array.from(new Set(comps)));
+      setAvailableCompanies(comps);
     }).catch(() => {});
-  }, [currentUser?.role]);
+  }, [currentUser?.role, activeSection]);
 
   const handleLogin = (user: any) => {
     const rawRole = (user?.role || 'superadmin').toLowerCase();

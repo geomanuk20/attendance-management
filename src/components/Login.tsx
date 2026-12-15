@@ -3,7 +3,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
-import { Eye, EyeOff, Loader2, Lock, Mail, Scan } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, Scan } from 'lucide-react';
+import { MorphingInfinity } from './ui/morphing-infinity';
 import { toast } from 'sonner';
 import { loginUser, getEnrolledFaceProfiles, loginWithFace, getCompanySettings } from '../services/api';
 import { FaceRecognitionModal } from './FaceRecognitionModal';
@@ -163,7 +164,7 @@ export function Login({ onLogin }: LoginProps) {
                                     className="w-full h-12 bg-white hover:bg-slate-50 text-slate-900 border border-slate-200/90 shadow-md hover:shadow-lg rounded-full font-bold text-sm gap-3 transition-all cursor-pointer"
                                 >
                                     {loadingFaces ? (
-                                        <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
+                                        <MorphingInfinity className="h-5 w-5 text-emerald-600" />
                                     ) : (
                                         <div className="w-7 h-7 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-600 border border-emerald-200/60">
                                             <Scan className="h-4 w-4 text-emerald-600 animate-pulse" />
@@ -225,7 +226,7 @@ export function Login({ onLogin }: LoginProps) {
                             <Button className="w-full h-10 bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer" type="submit" disabled={loading}>
                                 {loading ? (
                                     <>
-                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                        <MorphingInfinity className="mr-2 h-5 w-5" />
                                         Signing in...
                                     </>
                                 ) : (

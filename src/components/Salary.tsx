@@ -8,7 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from './ui/dialog';
 import { Label } from './ui/label';
 import { Checkbox } from './ui/checkbox';
-import { Download, Send, Calculator, Search, Calendar as CalendarIcon, Loader2, ChevronRight, X, Edit2, Save, Mail, CheckSquare } from 'lucide-react';
+import { Download, Send, Calculator, Search, Calendar as CalendarIcon, ChevronRight, X, Edit2, Save, Mail, CheckSquare } from 'lucide-react';
+import { MorphingInfinity } from './ui/morphing-infinity';
 import { getEmployees, getPayroll, createPayroll, updateEmployee } from '../services/api';
 import { toast } from 'sonner';
 import { ModernSpinner } from './ui/ModernSpinner';
@@ -1073,7 +1074,7 @@ export function Salary({ currency = 'USD' }: SalaryProps) {
                     <Download className="h-4 w-4 mr-1.5" /> Download PDF
                   </Button>
                   <Button variant="outline" size="sm" onClick={handleEmailSlip} disabled={emailLoading} className="flex-1 sm:flex-initial">
-                    {emailLoading ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Mail className="h-4 w-4 mr-1.5" />}
+                    {emailLoading ? <MorphingInfinity className="h-4 w-4 mr-1.5" /> : <Mail className="h-4 w-4 mr-1.5" />}
                     Email Slip
                   </Button>
                 </div>

@@ -7,7 +7,8 @@ import { Input } from './ui/input';
 import { Calendar } from './ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
-import { Clock, CalendarIcon, Search, Loader2, ChevronsUpDown, Check, Download, Pencil, ShieldCheck, Camera, Upload, AlertCircle, CheckCircle, MapPin } from 'lucide-react';
+import { Clock, CalendarIcon, Search, ChevronsUpDown, Check, Download, Pencil, ShieldCheck, Camera, Upload, AlertCircle, CheckCircle, MapPin } from 'lucide-react';
+import { MorphingInfinity } from './ui/morphing-infinity';
 import { getAttendance, clockIn, clockOut, getEmployees, getEmployeeNames, getLeaveRequests, updateAttendanceRecord, updateEmployee, getCompanySettings } from '../services/api';
 import { getCurrentLocation, getDistanceMeters } from '../services/geolocation';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from './ui/command';
@@ -1756,7 +1757,7 @@ export function Attendance({ userRole = 'admin' }: AttendanceProps) {
               className="h-10 px-6 rounded-xl font-bold text-xs bg-slate-900 hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white shadow-md hover:shadow-lg transition-all cursor-pointer shrink-0"
               style={{ minWidth: '120px', width: 'auto' }}
             >
-              {isUpdating ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+              {isUpdating ? <MorphingInfinity className="h-4 w-4 mr-2" /> : null}
               Save Changes
             </Button>
           </div>

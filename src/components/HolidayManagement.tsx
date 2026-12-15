@@ -6,6 +6,7 @@ import { Label } from './ui/label';
 import { Badge } from './ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
 import { CalendarDays, CheckCircle2, Plus, Save, XCircle } from 'lucide-react';
+import { MorphingInfinity } from './ui/morphing-infinity';
 import { toast } from 'sonner';
 import { getCompanySettings, saveCompanySettings } from '../services/api';
 
@@ -247,7 +248,10 @@ export function HolidayManagement() {
         </CardHeader>
         <CardContent>
           {loading ? (
-            <div className="py-10 text-center text-sm text-muted-foreground">Loading holidays...</div>
+            <div className="py-10 flex flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
+              <MorphingInfinity className="h-7 w-7 text-primary" />
+              <span>Loading holidays...</span>
+            </div>
           ) : (
             <div className="rounded-md border border-border overflow-hidden">
               <Table>

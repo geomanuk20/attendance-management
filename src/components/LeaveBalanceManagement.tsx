@@ -7,6 +7,7 @@ import { Badge } from './ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
 import { CalendarCheck, Edit, Search, Users, CalendarDays, CheckCircle2 } from 'lucide-react';
+import { MorphingInfinity } from './ui/morphing-infinity';
 import { toast } from 'sonner';
 import { getEmployees, getLeaveRequests, updateEmployee } from '../services/api';
 
@@ -59,6 +60,12 @@ export function LeaveBalanceManagement() {
               allowed.includes(String(e.companyName || 'Whiteswan TV News').trim().toLowerCase())
             );
           }
+        }
+        const selectedComp = String(localStorage.getItem('selectedCompany') || 'all').trim().toLowerCase();
+        if (selectedComp && selectedComp !== 'all') {
+          nonSuperAdminEmps = nonSuperAdminEmps.filter((e: any) =>
+            String(e.companyName || 'Whiteswan TV News').trim().toLowerCase() === selectedComp
+          );
         }
       } catch {}
       setEmployees(nonSuperAdminEmps);
@@ -266,7 +273,10 @@ export function LeaveBalanceManagement() {
         </CardHeader>
         <CardContent>
           {loading ? (
-            <div className="py-12 text-center text-sm text-muted-foreground">Loading employees...</div>
+            <div className="py-12 flex flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
+              <MorphingInfinity className="h-7 w-7 text-primary" />
+              <span>Loading employees...</span>
+            </div>
           ) : filteredEmployees.length === 0 ? (
             <div className="py-12 text-center text-sm text-muted-foreground">No matching employees found.</div>
           ) : (

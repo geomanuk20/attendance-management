@@ -9,7 +9,6 @@ import {
   Alert as NativeAlert,
   // SafeAreaView replaced
   ScrollView,
-  RefreshControl,
   Modal,
   Switch,
   Platform,
@@ -24,8 +23,58 @@ import {
   BackHandler,
   ToastAndroid,
   AppState,
+  useWindowDimensions,
 } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect, Line, Polyline, Defs, LinearGradient, Stop } from 'react-native-svg';
+
+const CIRCLE_A_COORDS = [12, 8, 14.21, 8, 16, 9.79, 16, 12, 16, 14.21, 14.21, 16, 12, 16, 9.79, 16, 8, 14.21, 8, 12, 8, 9.79, 9.79, 8, 12, 8];
+const INFINITY_COORDS = [12, 12, 14, 8.5, 19, 8.5, 19, 12, 19, 15.5, 14, 15.5, 12, 12, 10, 8.5, 5, 8.5, 5, 12, 5, 15.5, 10, 15.5, 12, 12];
+const CIRCLE_B_COORDS = [12, 16, 14.21, 16, 16, 14.21, 16, 12, 16, 9.79, 14.21, 8, 12, 8, 9.79, 8, 8, 9.79, 8, 12, 8, 14.21, 9.79, 16, 12, 16];
+const MORPH_KEYFRAMES = [CIRCLE_A_COORDS, INFINITY_COORDS, CIRCLE_B_COORDS, INFINITY_COORDS, CIRCLE_A_COORDS];
+const INITIAL_MORPH_PATH = 'M 12 8 C 14.21 8 16 9.79 16 12 C 16 14.21 14.21 16 12 16 C 9.79 16 8 14.21 8 12 C 8 9.79 9.79 8 12 8 Z';
+
+const MorphingInfinity = ({ size = 24, color = '#ffffff', strokeWidth = 1.8 }: { size?: number; color?: string; strokeWidth?: number }) => {
+  const pathRef = useRef<any>(null);
+
+  useEffect(() => {
+    let rafId: number;
+    const duration = 5000;
+    const start = Date.now();
+    const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+
+    const tick = () => {
+      const elapsed = (Date.now() - start) % duration;
+      const progress = elapsed / duration;
+      const seg = Math.min(3, Math.floor(progress * 4));
+      const localT = easeInOut((progress * 4) - seg);
+      const from = MORPH_KEYFRAMES[seg];
+      const to = MORPH_KEYFRAMES[seg + 1];
+      const c = from.map((v, i) => (v + (to[i] - v) * localT).toFixed(2));
+      const d = `M ${c[0]} ${c[1]} C ${c[2]} ${c[3]} ${c[4]} ${c[5]} ${c[6]} ${c[7]} C ${c[8]} ${c[9]} ${c[10]} ${c[11]} ${c[12]} ${c[13]} C ${c[14]} ${c[15]} ${c[16]} ${c[17]} ${c[18]} ${c[19]} C ${c[20]} ${c[21]} ${c[22]} ${c[23]} ${c[24]} ${c[25]} Z`;
+      pathRef.current?.setNativeProps?.({ d });
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, []);
+
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <Path
+          ref={pathRef}
+          d={INITIAL_MORPH_PATH}
+          stroke={color}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </Svg>
+    </View>
+  );
+};
 
 const SettingsVectorIcon = ({ name, color, size = 18 }: { name: string; color: string; size?: number }) => {
   const props = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none' };
@@ -703,6 +752,17 @@ const formatName = (str?: string) => {
 type TabType = 'dashboard' | 'attendance' | 'leaves' | 'salary' | 'employees' | 'settings';
 
 function AppContent() {
+  const insets = useSafeAreaInsets();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const isCompactPhone = screenWidth < 375;
+  const isTabletOrWide = screenWidth >= 600;
+  const horizontalPad = isCompactPhone ? 14 : isTabletOrWide ? 28 : 20;
+  const bottomNavInset = Math.max(insets.bottom, Platform.OS === 'ios' ? 20 : 10);
+  const tabBarHeight = 62 + bottomNavInset;
+  const faceCircleViewport = Math.min(296, Math.max(216, screenWidth - 68), Math.round(screenHeight * 0.36));
+  const faceCircleAura = faceCircleViewport + 10;
+  const faceCircleMask = faceCircleViewport - 24;
+
   const [user, setUser] = useState<any>(null);
   const [email, setEmail] = useState('admin@company.com');
   const [password, setPassword] = useState('admin');
@@ -711,6 +771,10 @@ function AppContent() {
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
   const [isDarkMode, setIsDarkMode] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [isLiveSyncing, setIsLiveSyncing] = useState(false);
+  const liveSyncInFlightRef = useRef(false);
+  const scrollYRef = useRef(0);
+  const pullStartYRef = useRef<number | null>(null);
   const [is24HourFormat, setIs24HourFormat] = useState(false);
 
   useEffect(() => {
@@ -1226,11 +1290,7 @@ function AppContent() {
 
   const fetchLocalWeather = async () => {
     try {
-      let { status } = await Location.getForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        const req = await Location.requestForegroundPermissionsAsync();
-        status = req.status;
-      }
+      const { status } = await Location.getForegroundPermissionsAsync();
       if (status !== 'granted') return;
 
       const servicesEnabled = await Location.hasServicesEnabledAsync().catch(() => true);
@@ -1618,16 +1678,45 @@ function AppContent() {
     return null;
   };
 
+  const locationReqInFlightRef = useRef(false);
+  const locationDeniedPromptedRef = useRef(false);
+
   const requestLocationPermissionOnLaunch = async () => {
+    if (locationReqInFlightRef.current) return;
+    locationReqInFlightRef.current = true;
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status === 'granted') {
-        const isGpsEnabled = await Location.hasServicesEnabledAsync().catch(() => true);
+      let perm = await Location.getForegroundPermissionsAsync();
+      if (perm.status !== 'granted') {
+        if (perm.canAskAgain !== false) {
+          perm = await Location.requestForegroundPermissionsAsync();
+        }
+      }
+
+      if (perm.status === 'granted') {
+        locationDeniedPromptedRef.current = false;
+        let isGpsEnabled = await Location.hasServicesEnabledAsync().catch(() => true);
+        if (!isGpsEnabled && Platform.OS === 'android') {
+          try {
+            await Location.enableNetworkProviderAsync();
+            isGpsEnabled = await Location.hasServicesEnabledAsync().catch(() => true);
+          } catch {}
+        }
         if (isGpsEnabled) {
+          fetchLocalWeather();
           const pos = await getLiveGpsPosition();
           if (pos?.coords) {
             verifyLocationAndExecute(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy ?? undefined, true);
           }
+        } else if (!locationDeniedPromptedRef.current) {
+          locationDeniedPromptedRef.current = true;
+          Alert.alert(
+            '📍 Enable Location Services',
+            'Please turn on GPS / Location Services so the app can verify your office attendance zone and local weather.',
+            [
+              { text: 'Later', style: 'cancel' },
+              { text: 'Open Settings', onPress: () => Linking.openSettings() },
+            ]
+          );
         }
       } else {
         setLocationStatus({
@@ -1635,9 +1724,22 @@ function AppContent() {
           distance: null,
           statusText: '📍 Location permission required for office check-in',
         });
+        if (!locationDeniedPromptedRef.current) {
+          locationDeniedPromptedRef.current = true;
+          Alert.alert(
+            '📍 Location Permission Required',
+            'Location access is required when opening the app to verify your office attendance zone and show local weather.',
+            [
+              { text: 'Later', style: 'cancel' },
+              { text: 'Allow in Settings', onPress: () => Linking.openSettings() },
+            ]
+          );
+        }
       }
     } catch (err) {
       console.warn('Startup location permission request error:', err);
+    } finally {
+      locationReqInFlightRef.current = false;
     }
   };
 
@@ -1757,35 +1859,75 @@ function AppContent() {
     return !!face && isRealFaceImage(face);
   };
 
-  const loadAllData = async (userData: any) => {
-    const userId = userData._id || userData.id;
-    fetchAttendance(userId);
-    fetchLeaves(userId);
-    fetchPayrollData();
-    fetchEmployeeData(); // Fetch for all roles to sync employeeCode & profile!
+  const loadAllData = async (userData: any, options?: { showSyncIndicator?: boolean }) => {
+    if (!userData) return;
+    if (liveSyncInFlightRef.current) return;
+    liveSyncInFlightRef.current = true;
+    const showSync = options?.showSyncIndicator !== false;
+    if (showSync) setIsLiveSyncing(true);
 
-    // Check if logged in user has face photo in server DB
-    if (userData && isRealFaceImage(userData.faceImage)) {
-      const profile = {
-        _id: userId,
-        name: userData.name,
-        email: userData.email,
-        faceImage: userData.faceImage,
-        enrolledAt: new Date().toISOString(),
-      };
-      setEnrolledFaceUser(profile);
-      await AsyncStorage.setItem('enrolledFaceProfile', JSON.stringify(profile));
-    } else {
-      setEnrolledFaceUser(null);
-      await AsyncStorage.removeItem('enrolledFaceProfile');
-    }
+    try {
+      const userId = userData._id || userData.id;
+      const isAdminOrHr = userData.role === 'admin' || userData.role === 'hr' || userData.role === 'superadmin';
 
-    const isAdminOrHr = userData.role === 'admin' || userData.role === 'hr' || userData.role === 'superadmin';
-    if (isAdminOrHr) {
-      fetchAllAttendance();
-      fetchAllLeaves();
+      const tasks: Promise<any>[] = [
+        Promise.resolve(fetchAttendance(userId)),
+        Promise.resolve(fetchLeaves(userId)),
+        Promise.resolve(fetchPayrollData()),
+        Promise.resolve(fetchEmployeeData()), // Fetch for all roles to sync employeeCode & profile!
+      ];
+
+      if (isAdminOrHr) {
+        tasks.push(Promise.resolve(fetchAllAttendance()));
+        tasks.push(Promise.resolve(fetchAllLeaves()));
+      }
+
+      // Check if logged in user has face photo in server DB
+      if (isRealFaceImage(userData.faceImage)) {
+        const profile = {
+          _id: userId,
+          name: userData.name,
+          email: userData.email,
+          faceImage: userData.faceImage,
+          enrolledAt: new Date().toISOString(),
+        };
+        setEnrolledFaceUser(profile);
+        tasks.push(AsyncStorage.setItem('enrolledFaceProfile', JSON.stringify(profile)));
+      } else {
+        setEnrolledFaceUser(null);
+        tasks.push(AsyncStorage.removeItem('enrolledFaceProfile'));
+      }
+
+      await Promise.allSettled(tasks);
+    } finally {
+      liveSyncInFlightRef.current = false;
+      if (showSync) setIsLiveSyncing(false);
     }
   };
+
+  // Automatic live loading: silent 10s poll, plus refresh on foreground & tab switch
+  useEffect(() => {
+    if (!user) return;
+    const liveInterval = setInterval(() => {
+      loadAllData(user, { showSyncIndicator: false });
+    }, 10000);
+
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        loadAllData(user, { showSyncIndicator: false });
+      }
+    });
+
+    return () => {
+      clearInterval(liveInterval);
+      appStateSub.remove();
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    loadAllData(user, { showSyncIndicator: false });
+  }, [activeTab]);
 
   const executeDirectLogin = async () => {
     Keyboard.dismiss();
@@ -3166,7 +3308,7 @@ function AppContent() {
 
           <TouchableOpacity style={styles.primaryButton} onPress={executeDirectLogin} disabled={loading}>
             {loading ? (
-              <ActivityIndicator color="#fff" />
+              <MorphingInfinity size={26} color="#ffffff" />
             ) : (
               <Text style={styles.primaryButtonText}>Sign In</Text>
             )}
@@ -3218,69 +3360,75 @@ function AppContent() {
         <Modal visible={isFaceModalOpen} transparent={false} animationType="slide" statusBarTranslucent onRequestClose={() => setIsFaceModalOpen(false)}>
           <View style={{
             flex: 1,
-            backgroundColor: '#020617',
+            backgroundColor: '#030712',
             justifyContent: 'flex-start',
             alignItems: 'center',
-            paddingTop: Platform.OS === 'android' ? (NativeStatusBar.currentHeight || 28) + 12 : 48,
-            paddingBottom: Platform.OS === 'ios' ? 28 : 20,
-            paddingHorizontal: 18,
+            paddingTop: Platform.OS === 'android' ? (NativeStatusBar.currentHeight || 32) + 36 : 64,
+            paddingBottom: Platform.OS === 'ios' ? 32 : 24,
+            paddingHorizontal: 20,
             width: '100%',
           }}>
-            {/* Header with Title, Close Button & Display Flash Pill */}
-            <View style={{ width: '100%', alignItems: 'center', position: 'relative' }}>
+            {/* Header with Title, Subtitle & Close Button */}
+            <View style={{ width: '100%', alignItems: 'center', position: 'relative', paddingHorizontal: 44 }}>
               <TouchableOpacity
                 activeOpacity={0.7}
                 onPress={() => setIsFaceModalOpen(false)}
                 style={{
                   position: 'absolute',
-                  top: 0,
+                  top: 2,
                   right: 0,
-                  width: 36,
-                  height: 36,
-                  borderRadius: 18,
-                  backgroundColor: 'rgba(255,255,255,0.08)',
+                  width: 38,
+                  height: 38,
+                  borderRadius: 19,
+                  backgroundColor: 'rgba(255,255,255,0.07)',
                   borderWidth: 1,
-                  borderColor: 'rgba(255,255,255,0.18)',
+                  borderColor: 'rgba(255,255,255,0.14)',
                   alignItems: 'center',
                   justifyContent: 'center',
                   zIndex: 20
                 }}
               >
-                <Text style={{ color: '#e2e8f0', fontSize: 15, fontWeight: '800' }}>✕</Text>
+                <Text style={{ color: '#e2e8f0', fontSize: 15, fontWeight: '700' }}>✕</Text>
               </TouchableOpacity>
 
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 4 }}>
-                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(16,185,129,0.15)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.4)', alignItems: 'center', justifyContent: 'center' }}>
-                  <Text style={{ fontSize: 14 }}>🛡️</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, marginBottom: 4 }}>
+                <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(16,185,129,0.14)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.38)', alignItems: 'center', justifyContent: 'center' }}>
+                  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+                    <Path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z" stroke="#34d399" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                    <Path d="M9.5 12l1.75 1.75L15 10" stroke="#34d399" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                  </Svg>
                 </View>
-                <Text style={{ color: '#ffffff', fontSize: 18, fontWeight: '800', letterSpacing: -0.3 }}>
+                <Text style={{ color: '#f8fafc', fontSize: 19, fontWeight: '800', letterSpacing: -0.3 }}>
                   Biometric Face Recognition
                 </Text>
               </View>
+              <Text style={{ color: '#94a3b8', fontSize: 12, fontWeight: '500', letterSpacing: 0.2 }}>
+                AI Liveness & Identity Verification
+              </Text>
             </View>
 
-            {/* Enlarged Camera Viewport with Concentric Dynamic Aura (fixed vertical position) */}
-            <View style={{ width: 296, height: 296, position: 'relative', alignItems: 'center', justifyContent: 'center', marginTop: 18, marginBottom: 12, flexShrink: 0 }}>
+            {/* Enlarged Camera Viewport with Concentric Dynamic Aura */}
+            <View style={{ width: faceCircleViewport, height: faceCircleViewport, position: 'relative', alignItems: 'center', justifyContent: 'center', marginTop: isCompactPhone ? 20 : 32, marginBottom: isCompactPhone ? 16 : 24, flexShrink: 0 }}>
               {/* Outer Glowing White/Emerald Halo */}
               <View style={{
                 position: 'absolute',
-                width: 308,
-                height: 308,
-                borderRadius: 154,
-                backgroundColor: '#ffffff',
-                borderWidth: 6,
-                borderColor: isFaceProperlyPositioned ? 'rgba(34, 197, 94, 0.55)' : 'rgba(255, 255, 255, 0.4)',
-                shadowColor: isFaceProperlyPositioned ? '#10b981' : '#ffffff',
+                width: faceCircleAura,
+                height: faceCircleAura,
+                borderRadius: faceCircleAura / 2,
+                backgroundColor: '#0f172a',
+                borderWidth: 4,
+                borderColor: isFaceProperlyPositioned ? 'rgba(34, 197, 94, 0.55)' : 'rgba(255, 255, 255, 0.22)',
+                shadowColor: isFaceProperlyPositioned ? '#10b981' : '#38bdf8',
                 shadowOffset: { width: 0, height: 0 },
-                shadowOpacity: 0.45,
+                shadowOpacity: 0.35,
                 shadowRadius: 24,
                 elevation: 14,
               }} />
 
               {/* SVG Circular Progress Ring */}
               <Svg
-                width={296}
-                height={296}
+                width={faceCircleViewport}
+                height={faceCircleViewport}
                 viewBox="0 0 100 100"
                 style={{ position: 'absolute', zIndex: 20, transform: [{ rotate: '-90deg' }] }}
               >
@@ -3307,9 +3455,9 @@ function AppContent() {
 
               {/* Masked Camera Circle Container */}
               <View style={{
-                width: 272,
-                height: 272,
-                borderRadius: 136,
+                width: faceCircleMask,
+                height: faceCircleMask,
+                borderRadius: faceCircleMask / 2,
                 overflow: 'hidden',
                 position: 'relative',
                 backgroundColor: '#0f172a',
@@ -3328,48 +3476,43 @@ function AppContent() {
                   style={{ width: '100%', height: '100%' }}
                 />
 
-                {/* Verified Success Overlay */}
+                {/* Verified Success Overlay (icon only, no text/name inside circle) */}
                 {faceScanState === 'verified' && (
-                  <View style={{ ...(StyleSheet.absoluteFill as any), backgroundColor: 'rgba(2, 44, 34, 0.90)', justifyContent: 'center', alignItems: 'center', padding: 20, zIndex: 30 }}>
-                    <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(16, 185, 129, 0.25)', borderWidth: 2.5, borderColor: '#34d399', justifyContent: 'center', alignItems: 'center', marginBottom: 10, shadowColor: '#34d399', shadowRadius: 20, elevation: 8 }}>
-                      <Text style={{ fontSize: 32, color: '#34d399', fontWeight: 'bold' }}>✓</Text>
+                  <View style={{ ...(StyleSheet.absoluteFill as any), backgroundColor: 'rgba(2, 44, 34, 0.72)', justifyContent: 'center', alignItems: 'center', zIndex: 30 }}>
+                    <View style={{ width: 68, height: 68, borderRadius: 34, backgroundColor: 'rgba(16, 185, 129, 0.25)', borderWidth: 2.5, borderColor: '#34d399', justifyContent: 'center', alignItems: 'center', shadowColor: '#34d399', shadowRadius: 20, elevation: 8 }}>
+                      <Text style={{ fontSize: 34, color: '#34d399', fontWeight: 'bold' }}>✓</Text>
                     </View>
-                    <Text style={{ color: '#ffffff', fontSize: 16, fontWeight: '800', textAlign: 'center', letterSpacing: 0.3 }}>
-                      {faceScanProgress}% Match Verified
-                    </Text>
-                    <Text style={{ color: '#6ee7b7', fontSize: 13, fontWeight: '700', marginTop: 4, textAlign: 'center' }}>
-                      Welcome, {identifiedEmployee?.name || user?.name || 'Employee'}!
-                    </Text>
                   </View>
                 )}
 
-                {/* Failed Overlay */}
+                {/* Failed Overlay (icon only, no text inside circle) */}
                 {faceScanState === 'failed' && (
                   <TouchableOpacity
                     activeOpacity={0.8}
                     onPress={handleTryAgain}
-                    style={{ ...(StyleSheet.absoluteFill as any), backgroundColor: 'rgba(76, 5, 25, 0.92)', justifyContent: 'center', alignItems: 'center', padding: 20, zIndex: 30 }}
+                    style={{ ...(StyleSheet.absoluteFill as any), backgroundColor: 'rgba(76, 5, 25, 0.78)', justifyContent: 'center', alignItems: 'center', zIndex: 30 }}
                   >
-                    <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: 'rgba(244, 63, 94, 0.25)', borderWidth: 2.5, borderColor: '#f43f5e', justifyContent: 'center', alignItems: 'center', marginBottom: 10 }}>
-                      <Text style={{ fontSize: 28, color: '#f43f5e', fontWeight: 'bold' }}>✕</Text>
+                    <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(244, 63, 94, 0.25)', borderWidth: 2.5, borderColor: '#f43f5e', justifyContent: 'center', alignItems: 'center' }}>
+                      <Text style={{ fontSize: 30, color: '#f43f5e', fontWeight: 'bold' }}>✕</Text>
                     </View>
-                    <Text style={{ color: '#fecdd3', fontSize: 16, fontWeight: '800', textAlign: 'center' }}>
-                      Face Mismatch
-                    </Text>
-                    <Text style={{ color: '#fda4af', fontSize: 13, fontWeight: '600', marginTop: 2, textAlign: 'center' }}>
-                      {faceScanProgress}% Match (Required ≥ 50%)
-                    </Text>
-                    <Text style={{ color: '#fca5a5', fontSize: 12, fontWeight: '700', marginTop: 10, textAlign: 'center', backgroundColor: 'rgba(0,0,0,0.3)', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12 }}>
-                      {autoRetryCountdown !== null ? `Auto-retrying in ${autoRetryCountdown}s (Tap to retry)` : 'Tap to scan again'}
-                    </Text>
                   </TouchableOpacity>
                 )}
               </View>
             </View>
 
             {/* Bottom Progress & Status Readout */}
-            <View style={{ alignItems: 'center', width: '100%', maxWidth: 360, flex: 1, justifyContent: 'flex-start' }}>
-              <Text style={{ fontSize: 32, fontWeight: '900', color: isFaceProperlyPositioned ? '#34d399' : '#ffffff', marginBottom: 2 }}>
+            <View style={{
+              alignItems: 'center',
+              width: '100%',
+              maxWidth: 360,
+              backgroundColor: 'rgba(15, 23, 42, 0.72)',
+              borderWidth: 1,
+              borderColor: 'rgba(148, 163, 184, 0.16)',
+              borderRadius: 22,
+              paddingVertical: 16,
+              paddingHorizontal: 18,
+            }}>
+              <Text style={{ fontSize: 34, fontWeight: '900', color: isFaceProperlyPositioned ? '#34d399' : '#f8fafc', marginBottom: 4, letterSpacing: -0.5 }}>
                 {faceScanProgress}%
               </Text>
               {faceScanState === 'verified' ? (
@@ -3767,7 +3910,7 @@ function AppContent() {
   };
 
   // --- MAIN APP SCREEN ---
-  const statusBarOffset = Platform.OS === 'android' ? NativeStatusBar.currentHeight || 24 : 44;
+  const statusBarOffset = Math.max(insets.top, Platform.OS === 'android' ? NativeStatusBar.currentHeight || 24 : 44);
   const isDashboardTab = activeTab === 'dashboard';
   const topMainHeader = (
     <View
@@ -3776,9 +3919,9 @@ function AppContent() {
         overflow: 'hidden',
         borderBottomLeftRadius: isDashboardTab ? 26 : 0,
         borderBottomRightRadius: isDashboardTab ? 26 : 0,
-        marginHorizontal: isDashboardTab ? -20 : 0,
-        marginTop: isDashboardTab ? -20 : 0,
-        marginBottom: isDashboardTab ? 16 : 0,
+        marginHorizontal: 0,
+        marginTop: 0,
+        marginBottom: 0,
         paddingHorizontal: 18,
         paddingTop: isDashboardTab ? statusBarOffset + 14 : 14,
         paddingBottom: isDashboardTab && user?.role !== 'superadmin' && user?.role !== 'admin' && user?.role !== 'hr' ? 22 : 10,
@@ -3941,10 +4084,15 @@ function AppContent() {
   );
 
   const adminCompanyOptions = (() => {
-    const base = Array.from(new Set([
-      'Whiteswan TV News',
+    const map = new Map<string, string>();
+    [
       ...companyProfiles.map((c: any) => String(c.companyName || '').trim()).filter(Boolean),
-    ]));
+      'Whiteswan TV News',
+    ].forEach((c) => {
+      const key = c.toLowerCase();
+      if (!map.has(key)) map.set(key, c);
+    });
+    const base = Array.from(map.values());
     if (user?.role === 'hr' || user?.role === 'admin') {
       const allowed = Array.isArray(user.assignedCompanies) && user.assignedCompanies.length > 0
         ? user.assignedCompanies
@@ -4006,10 +4154,10 @@ function AppContent() {
     <View style={[styles.container, { backgroundColor: theme.bg, paddingTop: activeTab === 'dashboard' ? 0 : statusBarOffset }]}>
       <StatusBar style={activeTab === 'dashboard' ? 'light' : (isDarkMode ? 'light' : 'dark')} />
 
-      {/* Fixed Top Header only for non-dashboard tabs; dashboard header scrolls inside ScrollView */}
-      {activeTab !== 'dashboard' && activeTab !== 'settings' ? (
+      {/* Fixed Top Header for Dashboard and non-settings tabs */}
+      {activeTab !== 'settings' ? (
         topMainHeader
-      ) : activeTab === 'settings' && settingsView !== 'menu' ? (
+      ) : settingsView !== 'menu' ? (
         <View style={[styles.headerContainer, { borderBottomColor: theme.border, paddingVertical: 12 }]}>
           <TouchableOpacity
             onPress={() => setSettingsView('menu')}
@@ -4066,20 +4214,74 @@ function AppContent() {
         </View>
       )}
 
+      {(refreshing || loading) && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 999,
+            elevation: 10,
+          }}
+        >
+          <View
+            style={{
+              width: 72,
+              height: 72,
+              borderRadius: 20,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: isDarkMode ? 'rgba(15, 23, 42, 0.9)' : 'rgba(255, 255, 255, 0.94)',
+              borderWidth: 1,
+              borderColor: isDarkMode ? 'rgba(99, 102, 241, 0.35)' : 'rgba(99, 102, 241, 0.25)',
+              shadowColor: '#000',
+              shadowOffset: { width: 0, height: 6 },
+              shadowOpacity: 0.2,
+              shadowRadius: 12,
+              elevation: 10,
+            }}
+          >
+            <MorphingInfinity size={38} color="#6366f1" strokeWidth={2.2} />
+          </View>
+        </View>
+      )}
+
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={theme.accent}
-            colors={[theme.accent]}
-          />
-        }
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingHorizontal: horizontalPad, paddingBottom: tabBarHeight + 28 },
+        ]}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          scrollYRef.current = e.nativeEvent.contentOffset.y;
+        }}
+        onTouchStart={(e) => {
+          if (scrollYRef.current <= 2) {
+            pullStartYRef.current = e.nativeEvent.pageY;
+          } else {
+            pullStartYRef.current = null;
+          }
+        }}
+        onTouchMove={(e) => {
+          if (pullStartYRef.current !== null && !refreshing && scrollYRef.current <= 2) {
+            const dy = e.nativeEvent.pageY - pullStartYRef.current;
+            if (dy > 75) {
+              pullStartYRef.current = null;
+              onRefresh();
+            }
+          }
+        }}
+        onTouchEnd={() => {
+          pullStartYRef.current = null;
+        }}
       >
         {activeTab === 'dashboard' && (
           <>
-            {topMainHeader}
             {renderAdminCompanyBar()}
             {user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'hr' ? (
               <View>
@@ -4564,7 +4766,7 @@ function AppContent() {
                   disabled={loading}
                 >
                   {loading ? (
-                    <ActivityIndicator color="#fff" />
+                    <MorphingInfinity size={26} color="#ffffff" />
                   ) : (
                     <>
                       <SettingsVectorIcon name="clock" color="#ffffff" size={19} />
@@ -5279,7 +5481,10 @@ function AppContent() {
             {renderAdminCompanyBar()}
             <View style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
               {employees.length === 0 ? (
-                <Text style={[styles.emptyText, { color: theme.textSub }]}>Loading employees...</Text>
+                <View style={{ paddingVertical: 24, alignItems: 'center', gap: 8 }}>
+                  <MorphingInfinity size={28} color="#6366f1" />
+                  <Text style={[styles.emptyText, { color: theme.textSub }]}>Loading employees...</Text>
+                </View>
               ) : (
                 employees.filter((emp) => (emp.role || '').toLowerCase() !== 'superadmin').map((emp, index) => (
                   <TouchableOpacity
@@ -6005,68 +6210,74 @@ function AppContent() {
       <Modal visible={isFaceModalOpen} animationType="slide" transparent={false} statusBarTranslucent onRequestClose={() => setIsFaceModalOpen(false)}>
         <View style={{
           flex: 1,
-          backgroundColor: '#020617',
+          backgroundColor: '#030712',
           justifyContent: 'flex-start',
           alignItems: 'center',
-          paddingTop: Platform.OS === 'android' ? (NativeStatusBar.currentHeight || 28) + 12 : 48,
-          paddingBottom: Platform.OS === 'ios' ? 28 : 20,
-          paddingHorizontal: 18,
+          paddingTop: Platform.OS === 'android' ? (NativeStatusBar.currentHeight || 32) + 36 : 64,
+          paddingBottom: Platform.OS === 'ios' ? 32 : 24,
+          paddingHorizontal: 20,
           width: '100%',
         }}>
           {/* Modal Header */}
-          <View style={{ width: '100%', alignItems: 'center', position: 'relative' }}>
+          <View style={{ width: '100%', alignItems: 'center', position: 'relative', paddingHorizontal: 44 }}>
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={() => setIsFaceModalOpen(false)}
               style={{
                 position: 'absolute',
-                top: 0,
+                top: 2,
                 right: 0,
-                width: 36,
-                height: 36,
-                borderRadius: 18,
-                backgroundColor: 'rgba(255,255,255,0.08)',
+                width: 38,
+                height: 38,
+                borderRadius: 19,
+                backgroundColor: 'rgba(255,255,255,0.07)',
                 borderWidth: 1,
-                borderColor: 'rgba(255,255,255,0.18)',
+                borderColor: 'rgba(255,255,255,0.14)',
                 alignItems: 'center',
                 justifyContent: 'center',
                 zIndex: 20
               }}
             >
-              <Text style={{ color: '#e2e8f0', fontSize: 15, fontWeight: '800' }}>✕</Text>
+              <Text style={{ color: '#e2e8f0', fontSize: 15, fontWeight: '700' }}>✕</Text>
             </TouchableOpacity>
 
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 4 }}>
-              <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(16,185,129,0.15)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.4)', alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ fontSize: 14 }}>🛡️</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, marginBottom: 4 }}>
+              <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(16,185,129,0.14)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.38)', alignItems: 'center', justifyContent: 'center' }}>
+                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+                  <Path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z" stroke="#34d399" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                  <Path d="M9.5 12l1.75 1.75L15 10" stroke="#34d399" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                </Svg>
               </View>
-              <Text style={{ color: '#ffffff', fontSize: 18, fontWeight: '800', letterSpacing: -0.3 }}>
+              <Text style={{ color: '#f8fafc', fontSize: 19, fontWeight: '800', letterSpacing: -0.3 }}>
                 {pendingFaceAction === 'enroll' ? 'Biometric Face ID Enrollment' : 'Biometric Face Recognition'}
               </Text>
             </View>
+            <Text style={{ color: '#94a3b8', fontSize: 12, fontWeight: '500', letterSpacing: 0.2 }}>
+              {pendingFaceAction === 'enroll' ? 'Secure Identity Registration' : 'AI Liveness & Identity Verification'}
+            </Text>
           </View>
 
-          {/* Enlarged Camera Viewport with Concentric Dynamic Aura (fixed vertical position) */}
-          <View style={{ width: 296, height: 296, position: 'relative', alignItems: 'center', justifyContent: 'center', marginTop: 18, marginBottom: 12, flexShrink: 0 }}>
+          {/* Enlarged Camera Viewport with Concentric Dynamic Aura */}
+          <View style={{ width: faceCircleViewport, height: faceCircleViewport, position: 'relative', alignItems: 'center', justifyContent: 'center', marginTop: isCompactPhone ? 20 : 32, marginBottom: isCompactPhone ? 16 : 24, flexShrink: 0 }}>
             <View style={{
               position: 'absolute',
-              width: 308,
-              height: 308,
-              borderRadius: 154,
-              backgroundColor: '#ffffff',
-              borderWidth: 6,
-              borderColor: pendingFaceAction === 'enroll' ? 'rgba(99, 102, 241, 0.45)' : (isFaceProperlyPositioned ? 'rgba(34, 197, 94, 0.55)' : 'rgba(255, 255, 255, 0.4)'),
-              shadowColor: pendingFaceAction === 'enroll' ? '#6366f1' : (isFaceProperlyPositioned ? '#10b981' : '#ffffff'),
+              width: faceCircleAura,
+              height: faceCircleAura,
+              borderRadius: faceCircleAura / 2,
+              backgroundColor: '#0f172a',
+              borderWidth: 4,
+              borderColor: pendingFaceAction === 'enroll' ? 'rgba(99, 102, 241, 0.55)' : (isFaceProperlyPositioned ? 'rgba(34, 197, 94, 0.55)' : 'rgba(255, 255, 255, 0.22)'),
+              shadowColor: pendingFaceAction === 'enroll' ? '#6366f1' : (isFaceProperlyPositioned ? '#10b981' : '#38bdf8'),
               shadowOffset: { width: 0, height: 0 },
-              shadowOpacity: 0.45,
+              shadowOpacity: 0.35,
               shadowRadius: 24,
               elevation: 14,
             }} />
 
             {/* SVG Circular Progress Ring */}
             <Svg
-              width={296}
-              height={296}
+              width={faceCircleViewport}
+              height={faceCircleViewport}
               viewBox="0 0 100 100"
               style={{ position: 'absolute', zIndex: 20, transform: [{ rotate: '-90deg' }] }}
             >
@@ -6095,9 +6306,9 @@ function AppContent() {
 
             {/* Masked Camera Circle Container */}
             <View style={{
-              width: 272,
-              height: 272,
-              borderRadius: 136,
+              width: faceCircleMask,
+              height: faceCircleMask,
+              borderRadius: faceCircleMask / 2,
               overflow: 'hidden',
               position: 'relative',
               backgroundColor: '#0f172a',
@@ -6110,11 +6321,6 @@ function AppContent() {
               {capturedFaceUri ? (
                 <View style={{ width: '100%', height: '100%', position: 'relative' }}>
                   <Image source={{ uri: capturedFaceUri }} style={{ width: '100%', height: '100%', resizeMode: 'cover' }} />
-                  {pendingFaceAction === 'enroll' && (
-                    <View style={{ position: 'absolute', bottom: 14, alignSelf: 'center', backgroundColor: 'rgba(9, 9, 11, 0.85)', paddingHorizontal: 14, paddingVertical: 5, borderRadius: 14, borderWidth: 1, borderColor: '#10b98166' }}>
-                      <Text style={{ color: '#10b981', fontSize: 12, fontWeight: '700' }}>📸 Photo Preview</Text>
-                    </View>
-                  )}
                 </View>
               ) : (
                 <CameraView
@@ -6126,44 +6332,42 @@ function AppContent() {
                 />
               )}
 
-              {/* Verified Success Overlay */}
+              {/* Verified Success Overlay (icon only, no text/name inside circle) */}
               {pendingFaceAction !== 'enroll' && faceScanState === 'verified' && (
-                <View style={{ ...(StyleSheet.absoluteFill as any), backgroundColor: 'rgba(2, 44, 34, 0.90)', justifyContent: 'center', alignItems: 'center', padding: 20, zIndex: 30 }}>
-                  <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(16, 185, 129, 0.25)', borderWidth: 2.5, borderColor: '#34d399', justifyContent: 'center', alignItems: 'center', marginBottom: 10, shadowColor: '#34d399', shadowRadius: 20, elevation: 8 }}>
-                    <Text style={{ fontSize: 32, color: '#34d399', fontWeight: 'bold' }}>✓</Text>
+                <View style={{ ...(StyleSheet.absoluteFill as any), backgroundColor: 'rgba(2, 44, 34, 0.72)', justifyContent: 'center', alignItems: 'center', zIndex: 30 }}>
+                  <View style={{ width: 68, height: 68, borderRadius: 34, backgroundColor: 'rgba(16, 185, 129, 0.25)', borderWidth: 2.5, borderColor: '#34d399', justifyContent: 'center', alignItems: 'center', shadowColor: '#34d399', shadowRadius: 20, elevation: 8 }}>
+                    <Text style={{ fontSize: 34, color: '#34d399', fontWeight: 'bold' }}>✓</Text>
                   </View>
-                  <Text style={{ color: '#ffffff', fontSize: 16, fontWeight: '800', textAlign: 'center', letterSpacing: 0.3 }}>
-                    {faceScanProgress}% Match Verified
-                  </Text>
-                  <Text style={{ color: '#6ee7b7', fontSize: 13, fontWeight: '700', marginTop: 4, textAlign: 'center' }}>
-                    Welcome, {identifiedEmployee?.name || user?.name || 'Employee'}!
-                  </Text>
                 </View>
               )}
 
-              {/* Failed Overlay */}
+              {/* Failed Overlay (icon only, no text inside circle) */}
               {pendingFaceAction !== 'enroll' && faceScanState === 'failed' && (
                 <TouchableOpacity
                   activeOpacity={0.8}
                   onPress={handleTryAgain}
-                  style={{ ...(StyleSheet.absoluteFill as any), backgroundColor: 'rgba(76, 5, 25, 0.92)', justifyContent: 'center', alignItems: 'center', padding: 20, zIndex: 30 }}
+                  style={{ ...(StyleSheet.absoluteFill as any), backgroundColor: 'rgba(76, 5, 25, 0.78)', justifyContent: 'center', alignItems: 'center', zIndex: 30 }}
                 >
-                  <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: 'rgba(244, 63, 94, 0.25)', borderWidth: 2.5, borderColor: '#f43f5e', justifyContent: 'center', alignItems: 'center', marginBottom: 10 }}>
-                    <Text style={{ fontSize: 28, color: '#f43f5e', fontWeight: 'bold' }}>✕</Text>
+                  <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(244, 63, 94, 0.25)', borderWidth: 2.5, borderColor: '#f43f5e', justifyContent: 'center', alignItems: 'center' }}>
+                    <Text style={{ fontSize: 30, color: '#f43f5e', fontWeight: 'bold' }}>✕</Text>
                   </View>
-                  <Text style={{ color: '#fecdd3', fontSize: 16, fontWeight: '800', textAlign: 'center' }}>
-                    Face Mismatch
-                  </Text>
-                  <Text style={{ color: '#fda4af', fontSize: 13, fontWeight: '600', marginTop: 2, textAlign: 'center' }}>
-                    {faceScanProgress}% Match (Required ≥ 50%)
-                  </Text>
                 </TouchableOpacity>
               )}
             </View>
           </View>
 
           {/* Live Progress & Status Readout Below Camera Circle */}
-          <View style={{ alignItems: 'center', width: '100%', maxWidth: 360, flex: 1, justifyContent: 'flex-start' }}>
+          <View style={{
+            alignItems: 'center',
+            width: '100%',
+            maxWidth: 360,
+            backgroundColor: 'rgba(15, 23, 42, 0.72)',
+            borderWidth: 1,
+            borderColor: 'rgba(148, 163, 184, 0.16)',
+            borderRadius: 22,
+            paddingVertical: 16,
+            paddingHorizontal: 18,
+          }}>
             {pendingFaceAction === 'enroll' ? (
               <>
                 <Text style={{ fontSize: 15, fontWeight: '800', color: capturedFaceUri ? '#34d399' : '#818cf8', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 4 }}>
@@ -6424,7 +6628,11 @@ function AppContent() {
                 <Text style={[styles.cancelButtonText, { color: theme.textSub }]}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.smallPrimaryButton} onPress={handleApplyLeave} disabled={loading}>
-                <Text style={styles.smallButtonText}>{loading ? 'Submitting...' : 'Submit Request'}</Text>
+                {loading ? (
+                  <MorphingInfinity size={18} color="#ffffff" />
+                ) : (
+                  <Text style={styles.smallButtonText}>Submit Request</Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>
@@ -6920,9 +7128,11 @@ function AppContent() {
                       }}
                       style={{ backgroundColor: '#10b981', paddingHorizontal: 12, height: 38, borderRadius: 8, justifyContent: 'center', alignItems: 'center' }}
                     >
-                      <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 12 }}>
-                        {savingShift ? '...' : 'Save'}
-                      </Text>
+                      {savingShift ? (
+                        <MorphingInfinity size={18} color="#ffffff" />
+                      ) : (
+                        <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 12 }}>Save</Text>
+                      )}
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -7001,9 +7211,11 @@ function AppContent() {
                       }}
                       style={{ backgroundColor: '#6366f1', paddingHorizontal: 12, height: 36, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginTop: 14 }}
                     >
-                      <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 12 }}>
-                        {savingLeaveBalance ? '...' : 'Save'}
-                      </Text>
+                      {savingLeaveBalance ? (
+                        <MorphingInfinity size={18} color="#ffffff" />
+                      ) : (
+                        <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 12 }}>Save</Text>
+                      )}
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -7015,7 +7227,17 @@ function AppContent() {
                       🏢 Assign Company Access ({selectedEmp.role.toUpperCase()})
                     </Text>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                      {Array.from(new Set(['Whiteswan TV News', ...companyProfiles.map((c: any) => c.companyName).filter(Boolean), ...employees.map((e: any) => e.companyName).filter(Boolean)])).map((comp: string) => {
+                      {(() => {
+                        const map = new Map<string, string>();
+                        [...companyProfiles.map((c: any) => c.companyName).filter(Boolean), ...employees.map((e: any) => e.companyName).filter(Boolean), 'Whiteswan TV News']
+                          .filter(Boolean)
+                          .forEach((c: string) => {
+                            const clean = String(c).trim();
+                            const key = clean.toLowerCase();
+                            if (!map.has(key)) map.set(key, clean);
+                          });
+                        return Array.from(map.values());
+                      })().map((comp: string) => {
                         const isSelected = empAssignedCompanies.includes(comp);
                         return (
                           <TouchableOpacity
@@ -7065,9 +7287,11 @@ function AppContent() {
                       }}
                       style={{ backgroundColor: '#4f46e5', height: 34, borderRadius: 8, justifyContent: 'center', alignItems: 'center' }}
                     >
-                      <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 12 }}>
-                        {savingCompanyAccess ? 'Saving...' : 'Save Company Access'}
-                      </Text>
+                      {savingCompanyAccess ? (
+                        <MorphingInfinity size={18} color="#ffffff" />
+                      ) : (
+                        <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 12 }}>Save Company Access</Text>
+                      )}
                     </TouchableOpacity>
                   </View>
                 )}
@@ -7288,7 +7512,11 @@ function AppContent() {
                   }
                 }}
               >
-                <Text style={styles.loginButtonText}>{creatingEmp ? 'Saving...' : 'Add Employee'}</Text>
+                {creatingEmp ? (
+                  <MorphingInfinity size={22} color="#ffffff" />
+                ) : (
+                  <Text style={styles.loginButtonText}>Add Employee</Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>
@@ -7676,15 +7904,17 @@ function AppContent() {
         </View>
       </Modal>
 
-      {/* Bottom Navigation Bar */}
+      {/* Bottom Navigation Bar (responsive + safe-area aware for 3-button & gesture nav bars) */}
       <View
         style={[
           styles.tabBar,
           {
+            height: tabBarHeight,
             backgroundColor: theme.navBg,
             borderTopColor: theme.border,
-            paddingBottom: Platform.OS === 'android' ? 14 : 22,
+            paddingBottom: bottomNavInset,
             paddingTop: 8,
+            paddingHorizontal: isCompactPhone ? 4 : 8,
             overflow: 'visible',
           },
         ]}
@@ -8229,7 +8459,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    height: 64,
+    minHeight: 64,
     flexDirection: 'row',
     justifyContent: 'space-around',
     alignItems: 'center',
@@ -8460,40 +8690,32 @@ function CustomAlertModal() {
 
   const toneStyles = {
     success: {
-      accent: '#10b981',
-      ringBg: 'rgba(16, 185, 129, 0.14)',
-      ringBorder: 'rgba(16, 185, 129, 0.45)',
-      badgeBg: 'rgba(16, 185, 129, 0.22)',
+      accent: '#059669',
+      badgeBg: '#ecfdf5',
+      badgeBorder: '#a7f3d0',
       iconName: 'check',
-      iconColor: '#34d399',
-      pill: 'VERIFIED • SUCCESS',
+      iconColor: '#059669',
     },
     error: {
-      accent: '#ef4444',
-      ringBg: 'rgba(239, 68, 68, 0.14)',
-      ringBorder: 'rgba(239, 68, 68, 0.38)',
-      badgeBg: 'rgba(239, 68, 68, 0.18)',
+      accent: '#dc2626',
+      badgeBg: '#fef2f2',
+      badgeBorder: '#fecaca',
       iconName: 'x',
-      iconColor: '#f87171',
-      pill: 'ALERT',
+      iconColor: '#dc2626',
     },
     warning: {
-      accent: '#f59e0b',
-      ringBg: 'rgba(245, 158, 11, 0.14)',
-      ringBorder: 'rgba(245, 158, 11, 0.38)',
-      badgeBg: 'rgba(245, 158, 11, 0.18)',
+      accent: '#d97706',
+      badgeBg: '#fffbeb',
+      badgeBorder: '#fde68a',
       iconName: isLocationAlert ? 'mappin' : 'alert',
-      iconColor: '#fbbf24',
-      pill: 'NOTICE',
+      iconColor: '#d97706',
     },
     info: {
-      accent: '#6366f1',
-      ringBg: 'rgba(99, 102, 241, 0.14)',
-      ringBorder: 'rgba(99, 102, 241, 0.38)',
-      badgeBg: 'rgba(99, 102, 241, 0.18)',
+      accent: '#4f46e5',
+      badgeBg: '#eef2ff',
+      badgeBorder: '#c7d2fe',
       iconName: isLocationAlert ? 'mappin' : 'info',
-      iconColor: '#818cf8',
-      pill: 'INFORMATION',
+      iconColor: '#4f46e5',
     },
   }[tone];
 
@@ -8518,22 +8740,11 @@ function CustomAlertModal() {
           style={[
             customAlertModalStyles.card,
             { opacity: fadeAnim, transform: [{ scale: scaleAnim }] },
-            tone === 'success' && { borderColor: 'rgba(16, 185, 129, 0.32)' },
           ]}
         >
-          {/* Top highlight ambient glow line */}
-          <View style={[customAlertModalStyles.topGlow, { backgroundColor: toneStyles.accent }]} />
-
-          {/* Vector Icon Badge */}
-          <View style={[customAlertModalStyles.iconOuterRing, { borderColor: toneStyles.ringBorder, backgroundColor: toneStyles.ringBg }]}>
-            <View style={[customAlertModalStyles.iconInnerBadge, { backgroundColor: toneStyles.badgeBg }]}>
-              <SettingsVectorIcon name={toneStyles.iconName} color={toneStyles.iconColor} size={24} />
-            </View>
-          </View>
-
-          {/* Category Pill */}
-          <View style={[customAlertModalStyles.categoryPill, { backgroundColor: toneStyles.ringBg, borderColor: toneStyles.ringBorder }]}>
-            <Text style={[customAlertModalStyles.categoryPillText, { color: toneStyles.iconColor }]}>{toneStyles.pill}</Text>
+          {/* Clean Circular Icon Badge */}
+          <View style={[customAlertModalStyles.iconBadge, { backgroundColor: toneStyles.badgeBg, borderColor: toneStyles.badgeBorder }]}>
+            <SettingsVectorIcon name={toneStyles.iconName} color={toneStyles.iconColor} size={22} />
           </View>
 
           {/* Title */}
@@ -8542,50 +8753,49 @@ function CustomAlertModal() {
           {/* Message */}
           {!!config.message && (
             <ScrollView
-              style={{ maxHeight: 220, width: '100%', marginBottom: 18 }}
+              style={{ maxHeight: 220, width: '100%', marginBottom: 20 }}
               contentContainerStyle={{ alignItems: 'center' }}
               showsVerticalScrollIndicator={false}
             >
-              <View
-                style={{
-                  width: '100%',
-                  backgroundColor: tone === 'success' ? 'rgba(16, 185, 129, 0.06)' : 'rgba(255,255,255,0.03)',
-                  borderRadius: 14,
-                  padding: 12,
-                  borderWidth: 1,
-                  borderColor: tone === 'success' ? 'rgba(16, 185, 129, 0.18)' : 'rgba(255,255,255,0.06)',
-                }}
-              >
-                {isStructuredKeyValue ? (
-                  <View style={{ gap: 8 }}>
-                    {messageLines.map((line, idx) => {
-                      const sepIdx = line.indexOf(':');
-                      const k = line.slice(0, sepIdx).trim();
-                      const v = line.slice(sepIdx + 1).trim();
-                      return (
-                        <View
-                          key={idx}
-                          style={{
-                            flexDirection: 'row',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            paddingBottom: idx < messageLines.length - 1 ? 8 : 0,
-                            borderBottomWidth: idx < messageLines.length - 1 ? 1 : 0,
-                            borderBottomColor: 'rgba(255,255,255,0.06)',
-                          }}
-                        >
-                          <Text style={{ fontSize: 12, color: '#94a3b8', fontWeight: '500' }}>{k}</Text>
-                          <Text style={{ fontSize: 12, color: idx === 0 ? '#34d399' : '#f8fafc', fontWeight: '700', flexShrink: 1, textAlign: 'right', marginLeft: 8 }}>
-                            {v}
-                          </Text>
-                        </View>
-                      );
-                    })}
-                  </View>
-                ) : (
-                  <Text style={customAlertModalStyles.messageText}>{config.message}</Text>
-                )}
-              </View>
+              {isStructuredKeyValue ? (
+                <View
+                  style={{
+                    width: '100%',
+                    backgroundColor: '#f8fafc',
+                    borderRadius: 12,
+                    padding: 12,
+                    borderWidth: 1,
+                    borderColor: '#e2e8f0',
+                    gap: 8,
+                  }}
+                >
+                  {messageLines.map((line, idx) => {
+                    const sepIdx = line.indexOf(':');
+                    const k = line.slice(0, sepIdx).trim();
+                    const v = line.slice(sepIdx + 1).trim();
+                    return (
+                      <View
+                        key={idx}
+                        style={{
+                          flexDirection: 'row',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          paddingBottom: idx < messageLines.length - 1 ? 8 : 0,
+                          borderBottomWidth: idx < messageLines.length - 1 ? 1 : 0,
+                          borderBottomColor: '#e2e8f0',
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, color: '#64748b', fontWeight: '500' }}>{k}</Text>
+                        <Text style={{ fontSize: 12, color: idx === 0 ? '#059669' : '#0f172a', fontWeight: '700', flexShrink: 1, textAlign: 'right', marginLeft: 8 }}>
+                          {v}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : (
+                <Text style={customAlertModalStyles.messageText}>{config.message}</Text>
+              )}
             </ScrollView>
           )}
 
@@ -8598,15 +8808,15 @@ function CustomAlertModal() {
                 (buttons.length === 2 && idx === 0 && btn.text?.toLowerCase() === 'ok');
               const isDestructive = btn.style === 'destructive';
               const btnBg = isSecondary
-                ? 'rgba(255,255,255,0.06)'
+                ? '#f1f5f9'
                 : isDestructive
                   ? '#dc2626'
-                  : toneStyles.accent;
+                  : '#0f172a';
 
               return (
                 <TouchableOpacity
                   key={idx}
-                  activeOpacity={0.82}
+                  activeOpacity={0.85}
                   style={[
                     customAlertModalStyles.actionButton,
                     { backgroundColor: btnBg },
@@ -8621,7 +8831,7 @@ function CustomAlertModal() {
                   <Text
                     style={[
                       customAlertModalStyles.actionButtonText,
-                      isSecondary ? { color: '#cbd5e1' } : { color: '#ffffff' },
+                      isSecondary ? { color: '#475569' } : { color: '#ffffff' },
                     ]}
                   >
                     {btn.text || 'OK'}
@@ -8639,7 +8849,7 @@ function CustomAlertModal() {
 const customAlertModalStyles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.78)',
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 24,
@@ -8647,74 +8857,39 @@ const customAlertModalStyles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 340,
-    backgroundColor: '#09090b',
-    borderRadius: 24,
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
     paddingHorizontal: 22,
     paddingTop: 24,
     paddingBottom: 20,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#27272a',
-    shadowColor: '#000000',
+    borderColor: '#e2e8f0',
+    shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.6,
+    shadowOpacity: 0.16,
     shadowRadius: 24,
-    elevation: 20,
-    position: 'relative',
-    overflow: 'hidden',
+    elevation: 16,
   },
-  topGlow: {
-    position: 'absolute',
-    top: 0,
-    left: 24,
-    right: 24,
-    height: 3,
-    borderBottomLeftRadius: 3,
-    borderBottomRightRadius: 3,
-  },
-  iconOuterRing: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    borderWidth: 1.5,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  iconInnerBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  iconSymbol: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    textAlign: 'center',
-  },
-  categoryPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 12,
+  iconBadge: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     borderWidth: 1,
-    marginBottom: 8,
-  },
-  categoryPillText: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
   },
   titleText: {
-    color: '#ffffff',
+    color: '#0f172a',
     fontSize: 18,
     fontWeight: '700',
     textAlign: 'center',
     marginBottom: 6,
-    paddingHorizontal: 8,
+    letterSpacing: -0.2,
   },
   messageText: {
-    color: '#94a3b8',
+    color: '#475569',
     fontSize: 13.5,
     lineHeight: 20,
     textAlign: 'center',
@@ -8733,7 +8908,7 @@ const customAlertModalStyles = StyleSheet.create({
   },
   cancelActionButton: {
     borderWidth: 1,
-    borderColor: '#27272a',
+    borderColor: '#cbd5e1',
   },
   actionButtonText: {
     fontSize: 14,
@@ -8782,9 +8957,11 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <AppContent />
-      <CustomAlertModal />
-    </ErrorBoundary>
+    <SafeAreaProvider>
+      <ErrorBoundary>
+        <AppContent />
+        <CustomAlertModal />
+      </ErrorBoundary>
+    </SafeAreaProvider>
   );
 }

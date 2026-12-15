@@ -1,5 +1,6 @@
 import React from 'react';
-import { ShieldCheck, Loader2 } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
+import { MorphingInfinity } from './morphing-infinity';
 
 interface ModernSpinnerProps {
   label?: string;
@@ -73,7 +74,7 @@ export function ModernSpinner({
 export function InlineSpinner({ label = 'Processing...' }: { label?: string }) {
   return (
     <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900/60 border border-slate-800 text-xs font-semibold text-slate-300">
-      <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-400" />
+      <MorphingInfinity className="h-4 w-4 text-cyan-400" />
       <span>{label}</span>
     </div>
   );

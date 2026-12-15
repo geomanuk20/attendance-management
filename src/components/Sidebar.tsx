@@ -12,9 +12,11 @@ import {
   Moon,
   Sun,
   Menu,
-  X
+  X,
+  Building2
 } from 'lucide-react';
 import { Button } from './ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import logoImage from '../assets/60ace96c513e5568730553.png';
 
 interface SidebarProps {
@@ -96,24 +98,28 @@ export function Sidebar({
       return null;
     }
     return (
-      <div className="px-4 py-2.5 border-b border-border bg-muted/20">
-        <label className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+      <div className="px-4 py-3 border-b border-border bg-muted/20">
+        <label className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
+          <Building2 className="h-3 w-3 text-primary" />
           Selected Company
         </label>
-        <select
-          value={selectedCompany}
-          onChange={(e) => onCompanyChange(e.target.value)}
-          className="w-full h-8 rounded-md border border-input bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-        >
-          {(userRole === 'superadmin' || companies.length > 1) && (
-            <option value="all">All Companies</option>
-          )}
-          {companies.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
+        <Select value={selectedCompany} onValueChange={onCompanyChange}>
+          <SelectTrigger className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground shadow-xs">
+            <SelectValue placeholder="Select Company" />
+          </SelectTrigger>
+          <SelectContent className="rounded-lg border border-border bg-card shadow-lg">
+            {(userRole === 'superadmin' || companies.length > 1) && (
+              <SelectItem value="all" className="text-xs font-medium cursor-pointer">
+                All Companies
+              </SelectItem>
+            )}
+            {companies.map((c) => (
+              <SelectItem key={c} value={c} className="text-xs font-medium cursor-pointer">
+                {c}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
     );
   };

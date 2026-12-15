@@ -166,6 +166,12 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
             );
           }
         }
+        const selectedComp = String(localStorage.getItem('selectedCompany') || 'all').trim().toLowerCase();
+        if (selectedComp && selectedComp !== 'all') {
+          scopedData = scopedData.filter((e: any) =>
+            String(e.companyName || 'Whiteswan TV News').trim().toLowerCase() === selectedComp
+          );
+        }
       } catch {}
       setEmployees(scopedData);
     } catch (error) {
@@ -859,7 +865,17 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
                       HR / Admin Company Access (Select companies they can view & manage)
                     </Label>
                     <div className="flex flex-wrap gap-2">
-                      {Array.from(new Set([...configuredCompanies, ...employees.map((e: any) => e.companyName).filter(Boolean), formData.companyName.trim()].filter(Boolean))).map((comp) => {
+                      {(() => {
+                      const map = new Map<string, string>();
+                      [...configuredCompanies, ...employees.map((e: any) => e.companyName).filter(Boolean), formData.companyName.trim()]
+                        .filter(Boolean)
+                        .forEach((c: string) => {
+                          const clean = c.trim();
+                          const key = clean.toLowerCase();
+                          if (!map.has(key)) map.set(key, clean);
+                        });
+                      return Array.from(map.values());
+                    })().map((comp) => {
                         const checked = (formData.assignedCompanies || []).includes(comp);
                         return (
                           <label
@@ -1446,7 +1462,17 @@ export function EmployeeManagement({ currency = 'USD' }: EmployeeManagementProps
                     HR / Admin Company Access (Select companies they can view & manage)
                   </Label>
                   <div className="flex flex-wrap gap-2">
-                    {Array.from(new Set([...configuredCompanies, ...employees.map((e: any) => e.companyName).filter(Boolean), formData.companyName.trim()].filter(Boolean))).map((comp) => {
+                    {(() => {
+                      const map = new Map<string, string>();
+                      [...configuredCompanies, ...employees.map((e: any) => e.companyName).filter(Boolean), formData.companyName.trim()]
+                        .filter(Boolean)
+                        .forEach((c: string) => {
+                          const clean = c.trim();
+                          const key = clean.toLowerCase();
+                          if (!map.has(key)) map.set(key, clean);
+                        });
+                      return Array.from(map.values());
+                    })().map((comp) => {
                       const checked = (formData.assignedCompanies || []).includes(comp);
                       return (
                         <label

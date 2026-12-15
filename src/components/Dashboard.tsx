@@ -36,6 +36,7 @@ import { getEmployees, getAttendance, getLeaveRequests } from '../services/api';
 import { toast } from 'sonner';
 import { format, subDays, startOfDay } from 'date-fns';
 import { ModernSpinner } from './ui/ModernSpinner';
+import { MorphingInfinity } from './ui/morphing-infinity';
 
 interface DashboardProps {
   currency?: string;
@@ -44,6 +45,7 @@ interface DashboardProps {
 export function Dashboard({ currency = 'USD' }: DashboardProps) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [isLiveSyncing, setIsLiveSyncing] = useState(false);
   const [chartView, setChartView] = useState<'headcount' | 'rate'>('headcount');
   const [activityFilter, setActivityFilter] = useState<'all' | 'attendance' | 'leave'>('all');
 
@@ -60,10 +62,12 @@ export function Dashboard({ currency = 'USD' }: DashboardProps) {
   const [leaveDistribution, setLeaveDistribution] = useState<any[]>([]);
   const [recentActivities, setRecentActivities] = useState<any[]>([]);
 
-  const fetchData = async (isManualRefresh = false) => {
+  const fetchData = async (isManualRefresh = false, isSilent = false) => {
     try {
       if (isManualRefresh) {
         setRefreshing(true);
+      } else if (isSilent) {
+        setIsLiveSyncing(true);
       } else {
         setLoading(true);
       }
@@ -261,11 +265,21 @@ export function Dashboard({ currency = 'USD' }: DashboardProps) {
     } finally {
       setLoading(false);
       setRefreshing(false);
+      setIsLiveSyncing(false);
     }
   };
 
   useEffect(() => {
     fetchData();
+    const pollInterval = setInterval(() => {
+      fetchData(false, true);
+    }, 10000);
+    const onFocus = () => fetchData(false, true);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(pollInterval);
+      window.removeEventListener('focus', onFocus);
+    };
   }, []);
 
   const formatCurrency = (amount: number) => {
