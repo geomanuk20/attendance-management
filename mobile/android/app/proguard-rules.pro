@@ -12,3 +12,6 @@
 -keep class com.facebook.react.turbomodule.** { *; }
 
 # Add any project specific keep options here:
+-keep class expo.modules.** { *; }
+-keepclassmembers class expo.modules.** { *; }
+-dontwarn expo.modules.**
