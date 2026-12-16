@@ -45,6 +45,11 @@ app.use('/api/company-settings', companySettingsRoutes);
 app.use('/public', express.static(path.join(__dirname, '../public')));
 app.use('/models', express.static(path.join(__dirname, '../node_modules/@vladmandic/human/models')));
 
+// Public Privacy Policy pages (accessible without login for Google Play / App Store)
+app.get(['/privacy', '/privacy-policy'], (req, res) => {
+    res.sendFile(path.resolve(__dirname, '../public/privacy.html'));
+});
+
 const buildPath = path.join(__dirname, '../build');
 if (fs.existsSync(buildPath)) {
     app.use(express.static(buildPath));

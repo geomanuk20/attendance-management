@@ -5659,6 +5659,23 @@ function AppContent() {
                   <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(148,163,184,0.18)', marginTop: 6, paddingTop: 6 }}>
                     <TouchableOpacity
                       activeOpacity={0.7}
+                      onPress={() => {
+                        Linking.openURL('https://attendance.louisbella.store/privacy').catch(() => {
+                          Alert.alert('Privacy Policy', 'Visit https://attendance.louisbella.store/privacy to view our Privacy Policy.');
+                        });
+                      }}
+                      style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                        <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: isDarkMode ? 'rgba(99,102,241,0.16)' : '#eef2ff', alignItems: 'center', justifyContent: 'center' }}>
+                          <SettingsVectorIcon name="security" color="#6366f1" size={18} />
+                        </View>
+                        <Text style={{ color: theme.text, fontSize: 15, fontWeight: '600' }}>Privacy Policy</Text>
+                      </View>
+                      <SettingsVectorIcon name="chevron" color={theme.textSub} size={16} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      activeOpacity={0.7}
                       onPress={handleLogout}
                       style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 }}
                     >
